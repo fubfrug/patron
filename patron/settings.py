@@ -52,15 +52,12 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "HOST": os.environ.get("PATRON_DB_HOST", "localhost"),
         "PORT": os.environ.get("PATRON_DB_PORT", "5432"),
-        "NAME": os.environ.get("PATRON_DB_NAME", "patron"),
-        "USER": os.environ.get("PATRON_DB_USER", "patron"),
+        "NAME": "patron",
+        "USER": "patron",
         "PASSWORD": os.environ["PATRON_DB_PASSWORD"],
     }
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
