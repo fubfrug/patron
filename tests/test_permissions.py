@@ -186,3 +186,27 @@ def test_add_group_member_refuses_an_unknown_group_or_user(member: User) -> None
         call_command("add_group_member", "Nobody", "member")
     with pytest.raises(CommandError, match="No User"):
         call_command("add_group_member", "Admins", "nobody")
+
+
+def test_without_access_manage_a_user_cannot_change_existing_roles_or_groups(
+    admin_crm: Crm, crm: Crm, staff_user: User
+) -> None:
+    editable = admin_crm.create_role("Editable", [READ])
+    admin = _role_named(admin_crm, "Admin")
+    staff_group = next(group for group in admin_crm.list_groups() if group.name == "Staff")
+
+    with pytest.raises(PermissionDeniedError, match=MANAGE):
+        crm.update_role(editable.id, name="Editable", permissions=[READ, MANAGE])
+    with pytest.raises(PermissionDeniedError, match=MANAGE):
+        crm.update_group(
+            staff_group.id, name="Staff", role_ids=[admin.id], member_ids=[staff_user.id]
+        )
+    for read_access in [crm.get_role, crm.get_group]:
+        with pytest.raises(PermissionDeniedError, match=MANAGE):
+            read_access(1)
+    with pytest.raises(PermissionDeniedError, match=MANAGE):
+        crm.list_users()
+
+    assert _role_named(admin_crm, "Editable").permissions == [READ]
+    assert [role.name for role in admin_crm.get_group(staff_group.id).roles.all()] == ["Staff"]
+    assert crm.permissions() == {READ, WRITE}
