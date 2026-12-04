@@ -120,9 +120,12 @@ class Crm(ContactSetupOperations, AccessAdministration):
 
         See `contact_matching` for the rules. A new Contact that resembles existing ones comes
         back with outcome suggested, and staff then confirm or reject each Suggested match.
-        The details are validated as a new Contact's would be, even when they match.
+        The details are validated as a new Contact's would be, even when they match. Spaces
+        around the email are dropped first, as matching ignores them.
         """
         self.require(CONTACT_READ)
+        if "email" in fields:
+            fields = {**fields, "email": str(fields["email"] or "").strip()}
         contact = self._valid_new_contact(fields)
         with audited_transaction(self._audit_actor):
             contact_matching.lock_matching()

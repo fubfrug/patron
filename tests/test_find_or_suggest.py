@@ -15,7 +15,7 @@ def test_an_exact_email_match_returns_the_existing_contact(crm: Crm) -> None:
     )
 
     result = crm.find_or_suggest(
-        {"kind": "person", "name": "M. Ortega", "email": "Maria@Example.ORG"}
+        {"kind": "person", "name": "M. Ortega", "email": "  Maria@Example.ORG "}
     )
 
     assert result.outcome == MatchOutcome.MATCHED
@@ -92,3 +92,12 @@ def test_details_that_match_by_email_are_still_validated(crm: Crm) -> None:
 
     with pytest.raises(ValidationError):
         crm.find_or_suggest({"kind": "robot", "name": "Maria Ortega", "email": "maria@example.org"})
+
+
+def test_a_new_email_is_stored_without_surrounding_spaces(crm: Crm) -> None:
+    result = crm.find_or_suggest(
+        {"kind": "person", "name": "Maria Ortega", "email": " maria@example.org\t"}
+    )
+
+    assert result.outcome == MatchOutcome.CREATED
+    assert result.contact.fields["email"] == "maria@example.org"
