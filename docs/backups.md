@@ -5,26 +5,24 @@
 > the server, such as in your organization's password manager.
 
 Patron backs up its database every night, encrypted, to storage that you choose. It also takes a
-backup before each upgrade, before any migration runs. This page is for the Admin who runs the
-server.
+backup each time the app starts, so every upgrade has a backup from before any migration runs.
+This page is for the Admin who runs the server.
 
 ## What you get
 
 | Backup | When it runs | restic tag |
 |---|---|---|
 | Nightly | Every day at 08:00 UTC, from the `backup` service | `nightly` |
-| Pre-upgrade | When the app container starts a release for the first time, or has migrations to apply | `pre-upgrade` |
+| Pre-start | Each time the app container starts, before migrations run and before it serves a request | `pre-start` |
 
 Each backup is one `pg_dump` of the database, stored as a snapshot in a
 [restic](https://restic.readthedocs.io/) repository. restic encrypts the snapshot on the server
 before it uploads it, so the storage provider never sees your data. If `pg_dump` fails, restic
 saves no snapshot, so a failed dump never looks like a good backup.
 
-The app container knows a release by a fingerprint of its files: code, scripts, and locked
-dependencies. Any upgrade changes the fingerprint, even one with no migrations. Each
-pre-upgrade snapshot also carries the tag `release-FINGERPRINT`. A restart of the same release
-finds that snapshot and takes no new backup. The first start of a fresh install takes a backup
-of the empty database.
+The app container cannot reliably tell an upgrade from a restart, so it backs up on every
+start. Restarts are rare, and each backup takes seconds for a small organization's database.
+The first start of a fresh install takes a backup of the empty database.
 
 ## Set up backups
 
@@ -56,7 +54,7 @@ Git ignores `backup.env`, and the Docker build leaves it out of the image. No ba
 in `compose.yaml`. The first backup creates the restic repository.
 
 If `backup.env` does not exist, Patron starts without backups. Each night the `backup` service
-logs `backups are not configured`, and each upgrade logs a warning.
+logs `backups are not configured`, and each app start logs a warning.
 
 ### Check that backups work
 
@@ -105,9 +103,10 @@ runs steps 5 to 10 in CI against a real backup, on every pull request.
 1. Get the new version of Patron.
 2. Run `docker compose up -d --build`.
 
-When the app container starts a new release, it takes a `pre-upgrade` backup first. Then it
-applies any migrations. If the backup fails, the container stops before the new release serves
-a request or runs a migration. Check the logs with `docker compose logs app`.
+When the app container starts, it takes a `pre-start` backup first. Then it applies any
+migrations. If the backup fails, the container stops before the new release serves a request
+or runs a migration. This also means Patron does not start while the backup storage is
+unreachable. Check the logs with `docker compose logs app`.
 
 ## What backups do not do
 

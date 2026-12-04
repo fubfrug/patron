@@ -75,8 +75,8 @@ check_fresh_install() {
     wait_for_app
     [[ -n "$(docker compose ps --status running --quiet backup)" ]] \
         || fail "the nightly backup service is not running"
-    [[ "$(snapshot_count pre-upgrade)" == 1 ]] || fail "the first start took no backup"
-    pass "the first start of a release takes a backup"
+    [[ "$(snapshot_count pre-start)" == 1 ]] || fail "the first start took no backup"
+    pass "the first start takes a backup"
 }
 
 check_nightly_backup() {
@@ -100,25 +100,19 @@ check_pre_upgrade_backup() {
     in_app python manage.py migrate sessions zero >/dev/null
     docker compose restart app >/dev/null
     wait_for_app
-    [[ "$(snapshot_count pre-upgrade)" == 2 ]] || fail "the upgrade took no backup"
+    [[ "$(snapshot_count pre-start)" == 2 ]] || fail "the upgrade took no backup"
 
     local backup_contents tables_in_backup
     # Single quotes on purpose: $DUMP_NAME expands inside the container.
     # shellcheck disable=SC2016
     backup_contents="$(in_app bash -c 'set -euo pipefail; source deploy/backup_environment.sh
-        restic dump --tag pre-upgrade latest "$DUMP_NAME" | pg_restore --list')"
+        restic dump --tag pre-start latest "$DUMP_NAME" | pg_restore --list')"
     tables_in_backup="$(grep -c 'TABLE public django_session' <<<"$backup_contents" || true)"
     [[ "$tables_in_backup" == 0 ]] || fail "the pre-upgrade backup ran after the migrations"
     pass "an upgrade takes a backup before migrations run"
-
-    docker compose restart app >/dev/null
-    wait_for_app
-    [[ "$(snapshot_count pre-upgrade)" == 2 ]] \
-        || fail "a restart with no pending migrations took a backup"
-    pass "a restart with no upgrade takes no backup"
 }
 
-# A release that changes code but adds no migration must still take a backup.
+# An upgrade that adds no migration must still take a backup.
 check_code_only_upgrade() {
     docker build --quiet --tag "$NEXT_RELEASE_IMAGE" - >/dev/null <<EOF
 FROM $FIRST_RELEASE_IMAGE
@@ -128,7 +122,7 @@ USER patron
 EOF
     export CHECK_APP_IMAGE="$NEXT_RELEASE_IMAGE"
     wait_for_app
-    [[ "$(snapshot_count pre-upgrade)" == 3 ]] || fail "a code-only upgrade took no backup"
+    [[ "$(snapshot_count pre-start)" == 3 ]] || fail "a code-only upgrade took no backup"
     pass "an upgrade with no migrations takes a backup"
 }
 
