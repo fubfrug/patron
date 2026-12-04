@@ -32,6 +32,10 @@ _Avoid_: Default role, built-in role
 A set of users that holds one or more Roles. Users get Permissions only through Groups.
 _Avoid_: Team, department
 
+**Notice**:
+A message the system leaves for Admins to review, such as when an upgrade adds a Permission to a preset Role they cloned. An Admin dismisses it once reviewed.
+_Avoid_: Alert, warning
+
 ### Plugins
 
 **Feature plugin**:
@@ -47,7 +51,7 @@ The versioned set of extension points a plugin may use: its own tables, Contact 
 _Avoid_: Plugin API, hooks
 
 **Plugin manifest**:
-The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, and whether it needs a Webhook inbox.
+The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
 _Avoid_: Plugin config, descriptor
 
 **Command**:

@@ -1,0 +1,18 @@
+# The test plugin's Plugin manifest. Tests build and check the plugin lifecycle against it.
+name = "widgets"
+kind = "feature"
+contract_versions = [1]
+requires = []
+webhook_inbox = false
+retention_notice = "Keep widget records for two years after the last change."
+
+[permissions]
+"widgets:widget.read" = "Read widgets"
+"widgets:widget.write" = "Create and change widgets"
+
+[settings.greeting]
+description = "The text shown above the widget list."
+
+[preset_roles]
+"Widget reader" = ["widgets:widget.read"]
+"Widget editor" = ["widgets:widget.read", "widgets:widget.write", "core:contact.read"]

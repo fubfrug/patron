@@ -29,6 +29,9 @@ jobs:
         run: uv run ruff check .
       - name: Import Linter
         run: uv run lint-imports
+      # Every plugin in the repository, including the test plugin. It fails if none is found.
+      - name: Plugin manifests
+        run: git ls-files -z '*plugin.toml' | xargs -0 uv run python manage.py check_plugin_manifests
       - name: Tests
         run: uv run pytest
       - name: ShellCheck

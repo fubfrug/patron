@@ -10,8 +10,6 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
-from patron.core.permissions import refuse_unknown_permissions
-
 
 class Contact(models.Model):
     """A person or organization the organization keeps a record of."""
@@ -72,16 +70,22 @@ class AuditEntry(models.Model):
 
 
 class Role(models.Model):
-    """A named set of Permissions. A preset Role is a read-only template that Admins clone."""
+    """A named set of Permissions. A preset Role is a read-only template that Admins clone.
+
+    `Crm` checks that every Permission is in the catalogue before it saves a Role. The
+    catalogue depends on which plugins are installed, so a field validator can't hold it.
+    """
 
     name = models.CharField(max_length=100, unique=True)
-    permissions = ArrayField(
-        models.CharField(max_length=100),
-        default=list,
-        blank=True,
-        validators=[refuse_unknown_permissions],
-    )
+    permissions = ArrayField(models.CharField(max_length=100), default=list, blank=True)
     is_preset = models.BooleanField(default=False)
+    plugin = models.CharField(
+        max_length=100, blank=True, help_text="The plugin that ships this preset, if any."
+    )
+    # Upgrade notices follow this link from a preset to the Admin's clones of it.
+    cloned_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="clones"
+    )
 
     class Meta:
         db_table = "roles"
@@ -105,3 +109,33 @@ class Group(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class InstalledPlugin(models.Model):
+    """A plugin an Admin installed. A disabled plugin keeps its data but grants nothing.
+
+    A plugin with no row here is not installed, even when its package is present.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "installed_plugins"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Notice(models.Model):
+    """Something an Admin should review, such as a preset Role that gained a Permission."""
+
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    dismissed = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "notices"
+
+    def __str__(self) -> str:
+        return self.message

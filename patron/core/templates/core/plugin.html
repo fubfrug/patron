@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ plugin.name }} · Patron{% endblock %}
+{% block content %}
+  <h1>{{ plugin.name }}</h1>
+  <p>
+    {% if plugin.kind %}{{ plugin.kind|capfirst }} plugin, {% if plugin.first_party %}shipped with Patron{% else %}third-party{% endif %}. {% endif %}
+    State: {{ plugin.state }}.
+  </p>
+  {% if plugin.refusal %}
+    <p class="warning">This plugin will not start. {{ plugin.refusal }}</p>
+  {% elif not installed %}
+    <h2>Install</h2>
+    {% if install_warning %}<p class="warning">{{ install_warning }}</p>{% endif %}
+    <form method="post" action="{% url 'install_plugin' plugin.name %}">
+      {% csrf_token %}
+      {{ install_form.non_field_errors }}
+      {% if install_warning %}{{ install_form.as_div }}{% endif %}
+      <p><button type="submit">Install</button></p>
+    </form>
+  {% else %}
+    <h2>{% if plugin.state == "enabled" %}Disable{% else %}Enable{% endif %}</h2>
+    {% if plugin.state == "enabled" %}
+      <p>A disabled plugin keeps its data, but its Permissions grant nothing until you enable it again.</p>
+      <form method="post" action="{% url 'disable_plugin' plugin.name %}">
+        {% csrf_token %}
+        <p><button type="submit">Disable</button></p>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'enable_plugin' plugin.name %}">
+        {% csrf_token %}
+        <p><button type="submit">Enable</button></p>
+      </form>
+    {% endif %}
+    <h2>Remove</h2>
+    <p class="warning">{{ removal_warning }}</p>
+    <p><a href="{% url 'export_plugin' plugin.name %}">Download an export of this plugin's data</a></p>
+    <form method="post" action="{% url 'remove_plugin' plugin.name %}">
+      {% csrf_token %}
+      {{ remove_form.non_field_errors }}
+      {{ remove_form.as_div }}
+      <p><button type="submit">Remove and delete its data</button></p>
+    </form>
+  {% endif %}
+  <p><a href="{% url 'plugins' %}">All plugins</a></p>
+{% endblock %}

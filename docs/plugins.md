@@ -1,0 +1,102 @@
+# Writing a plugin
+
+> **Critical invariant:** a Feature plugin runs inside Patron's process, so it can read and
+> change all data. Patron warns an Admin before installing a third-party Feature plugin. Do not
+> design a plugin that depends on Admins skipping that warning.
+> See [ADR 0003](./adr/0003-crm-core-with-plugins.md).
+
+This page is for a plugin author. It describes the `plugin.toml` manifest, how Patron finds a
+plugin, and what an Admin can do with it once it is found.
+
+## The manifest
+
+Put a `plugin.toml` file in your plugin's top-level package, next to `__init__.py`. Patron reads
+it without importing your package.
+
+```toml
+name = "widgets"                 # also the entry point name and the Permission prefix
+kind = "feature"                 # "feature" or "integration"
+contract_versions = [1]          # the Plugin contract versions the plugin works with
+requires = []                    # plugins that must be installed and enabled first
+webhook_inbox = false            # whether the core keeps a Webhook inbox for the plugin
+retention_notice = "Keep widget records for two years after the last change."
+
+[permissions]
+"widgets:widget.read" = "Read widgets"
+
+[settings.greeting]
+description = "The text shown above the widget list."
+secret = false                   # an Admin can write a secret setting but never read it back
+
+[preset_roles]
+"Widget reader" = ["widgets:widget.read", "core:contact.read"]
+```
+
+| Key | Required | Rule |
+|---|---|---|
+| `name` | Yes | Lowercase letters, digits, and underscores, starting with a letter. Not `core`. |
+| `kind` | Yes | `feature` or `integration`. |
+| `contract_versions` | Yes | A non-empty list of whole numbers. |
+| `requires` | No | A list of plugin names. A plugin cannot require itself. |
+| `webhook_inbox` | No | `true` or `false`. The default is `false`. |
+| `retention_notice` | No | Text that Patron shows the Admin before it deletes the plugin's data. |
+| `permissions` | No | Each name is `<name>:resource.action`, with a description. |
+| `settings` | No | Each setting has a `description` and an optional `secret` flag. |
+| `preset_roles` | No | Each preset Role lists Permissions from this manifest or the core. |
+
+Patron refuses a manifest with an unknown key, so a typo does not go unnoticed.
+
+## How Patron finds a plugin
+
+Register your package under the `patron.plugins` entry point group. The entry point name must
+match `name` in the manifest.
+
+```toml
+# Your plugin's pyproject.toml
+[project.entry-points."patron.plugins"]
+widgets = "widgets"
+```
+
+At startup, Patron checks every plugin it finds. It refuses a plugin, logs why, and shows the
+reason on the Plugins page when:
+
+- the package has no `plugin.toml`, or the manifest breaks a rule above
+- the entry point name and the manifest `name` differ
+- another plugin already uses the name
+- `contract_versions` holds neither the core's current Plugin contract version nor the one
+  before it
+
+Patron adds each accepted Feature plugin to `INSTALLED_APPS`, so its migrations run. A refused
+plugin never becomes a Django app.
+
+## What an Admin can do
+
+An Admin needs the `core:plugin.manage` Permission. The Plugins page lists every plugin that
+Patron found.
+
+| Action | What happens |
+|---|---|
+| Install | Patron creates the plugin's preset Roles. A third-party Feature plugin needs the Admin to accept a warning first. |
+| Disable | The plugin's Permissions grant nothing. Its data and Roles stay. |
+| Enable | The plugin's Permissions work again, and its data is back. |
+| Export | The Admin downloads every row of the plugin's own tables as JSON. |
+| Remove | After the Admin accepts the retention warning, Patron deletes the plugin's data and preset Roles, and takes its Permissions out of every Role. |
+
+A plugin counts as first-party only when its package sits inside the `patron` package.
+
+## Preset Roles and upgrades
+
+Each time Patron starts, `sync_plugins` makes each installed plugin's preset Roles match its
+manifest. If a new release adds a Permission to a preset Role that an Admin cloned, the Admin
+sees a notice on the Roles page. Patron never changes the clone. A preset Role that a newer
+manifest drops stays, because Groups may still hold it.
+
+## Check your manifest
+
+Run the same check that CI runs on every `plugin.toml` in this repository:
+
+```bash
+uv run python manage.py check_plugin_manifests path/to/plugin.toml
+```
+
+The output shows `path/to/plugin.toml: valid` for each manifest that passes.
