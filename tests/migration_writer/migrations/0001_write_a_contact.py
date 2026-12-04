@@ -17,6 +17,6 @@ def write_a_contact(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0002_audit_trigger")]
+    dependencies = [("core", "0003_protect_audit_entries")]
 
     operations = [migrations.RunPython(write_a_contact)]

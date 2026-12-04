@@ -6,7 +6,9 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import User
-from django.db import ProgrammingError, connection
+from django.core.management import call_command
+from django.db import ProgrammingError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from patron.core.crm import Crm
@@ -111,3 +113,41 @@ def test_migrations_write_as_the_named_system_actor(crm: Crm) -> None:
 
     assert entry.actor == "system:migrations"
     assert entry.event_type == "contact.created"
+
+
+@pytest.mark.parametrize(
+    "tampering",
+    [
+        "DELETE FROM audit_entries",
+        "UPDATE audit_entries SET actor = 'someone else'",
+        "TRUNCATE audit_entries",
+        """
+        INSERT INTO audit_entries (
+            occurred_at, actor, event_type, contact_id, table_name, row_id, changes
+        )
+        VALUES (now(), 'forger', 'contact.updated', 1, 'contacts', 1, '{}')
+        """,
+    ],
+)
+def test_audit_rows_cannot_be_changed_or_forged(crm: Crm, tampering: str) -> None:
+    contact = crm.create_contact({"kind": "person", "name": "Bob Smith"})
+
+    # The savepoint lets the test read the trail again after the refused statement.
+    with pytest.raises(ProgrammingError, match="audit trail"), transaction.atomic():
+        connection.cursor().execute(tampering)
+
+    assert len(crm.contact_history(contact.id)) == 1
+
+
+def test_a_failed_migrate_does_not_leave_the_system_actor_set(
+    db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_partway(*_arguments: object, **_options: object) -> None:
+        raise RuntimeError("a migration failed")
+
+    monkeypatch.setattr(MigrationExecutor, "migrate", fail_partway)
+    with pytest.raises(RuntimeError, match="a migration failed"):
+        call_command("migrate", verbosity=0)
+
+    with pytest.raises(ProgrammingError, match=NO_ACTOR):
+        Contact.objects.create(kind="person", name="Sneaky")

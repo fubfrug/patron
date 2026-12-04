@@ -41,18 +41,19 @@ def _set_transaction_actor(actor: str) -> str:
     return previous_actor
 
 
-def start_migrations_as_system_actor(using: str, **_signal_arguments: object) -> None:
-    """Make the system actor the actor for this connection's session, for `pre_migrate`.
+@contextmanager
+def migrations_as_system_actor(using: str) -> Iterator[None]:
+    """Make the system actor this connection's actor for the whole `migrate` run.
 
     Each migration runs in its own transaction, so a transaction-local actor would not last.
-    `end_migrations_as_system_actor` clears the session setting when `migrate` finishes.
+    The session setting is cleared when the block ends, whether `migrate` succeeds or fails,
+    so a later write on the same connection can't borrow the system actor.
     """
     _set_session_actor(using, MIGRATION_ACTOR)
-
-
-def end_migrations_as_system_actor(using: str, **_signal_arguments: object) -> None:
-    """Clear the session actor again, for `post_migrate`."""
-    _set_session_actor(using, "")
+    try:
+        yield
+    finally:
+        _set_session_actor(using, "")
 
 
 def _set_session_actor(using: str, actor: str) -> None:
