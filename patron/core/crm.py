@@ -7,17 +7,16 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
-from django.http import Http404
-from django.utils import timezone
 
 from patron.core import plugin_lifecycle
+from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_record import (
     ContactRecord,
@@ -28,14 +27,10 @@ from patron.core.contact_record import (
     visible_history,
 )
 from patron.core.contact_search import contacts_matching
-from patron.core.invitations import new_token, send_invitation_email
 from patron.core.models import (
     AuditEntry,
     Contact,
-    Group,
-    Invitation,
     Note,
-    Notice,
     Relationship,
     Role,
     SensitiveField,
@@ -52,7 +47,8 @@ from patron.core.permissions import (
 )
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_lifecycle import PluginStatus
-from patron.core.plugin_registry import find_plugin, granting_prefixes, permission_catalogue
+from patron.core.plugin_registry import find_plugin, granting_prefixes
+from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
 
 # The Contact fields staff may set, in the order the pages show them. A new column stays
 # out of reach of staff until it is added here.
@@ -72,17 +68,6 @@ EDITABLE_CONTACT_FIELDS = (
 )
 
 
-class NotFoundError(Http404):
-    """No record of the requested kind has the requested id.
-
-    It subclasses Django's `Http404`, so a page that lets it escape answers 404.
-    """
-
-
-class ContactNotFoundError(NotFoundError):
-    """No Contact has the requested id."""
-
-
 # The fields a search result or a Relationship shows of a Contact, when the reader may see them.
 SUMMARY_FIELDS = ("name", "form_of_address", "phone")
 
@@ -96,7 +81,7 @@ class RelatedContact:
     contact: ContactRecord
 
 
-class Crm:
+class Crm(AccessAdministration):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
@@ -140,7 +125,9 @@ class Crm:
         """Change the given fields of one Contact and leave the rest as they are."""
         self._require_writable(changes)
         with audited_transaction(self._audit_actor):
-            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            contact = find_record(
+                Contact.objects.select_for_update(), contact_id, ContactNotFoundError
+            )
             for field_name, value in changes.items():
                 setattr(contact, field_name, value)
             contact.full_clean()
@@ -149,7 +136,7 @@ class Crm:
 
     def get_contact(self, contact_id: int) -> ContactRecord:
         self.require(CONTACT_READ)
-        return self._record(_find(Contact.objects.all(), contact_id, ContactNotFoundError))
+        return self._record(find_record(Contact.objects.all(), contact_id, ContactNotFoundError))
 
     def writable_contact_fields(self) -> tuple[str, ...]:
         """Return the Contact fields the actor may set, in the order the pages show them."""
@@ -166,7 +153,7 @@ class Crm:
         self.require(CONTACT_WRITE)
         if sensitive:
             self.require(CONTACT_READ_SENSITIVE)
-        contact = _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        contact = find_record(Contact.objects.all(), contact_id, ContactNotFoundError)
         note = Note(contact=contact, author=self._actor, text=text, is_sensitive=sensitive)
         note.full_clean()
         with audited_transaction(self._audit_actor):
@@ -231,7 +218,9 @@ class Crm:
         tag = Tag(contact_id=contact_id, name=name.strip())
         tag.full_clean(exclude=["contact"], validate_constraints=False)
         with audited_transaction(self._audit_actor):
-            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            contact = find_record(
+                Contact.objects.select_for_update(), contact_id, ContactNotFoundError
+            )
             existing = _tags_named(contact.id, tag.name).first()
             if existing is not None:
                 return existing.name
@@ -242,7 +231,9 @@ class Crm:
         """Take a tag off a Contact, matching its name in any letter case."""
         self.require(CONTACT_WRITE)
         with audited_transaction(self._audit_actor):
-            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            contact = find_record(
+                Contact.objects.select_for_update(), contact_id, ContactNotFoundError
+            )
             _tags_named(contact.id, name.strip()).delete()
 
     def contact_tags(self, contact_id: int) -> list[str]:
@@ -273,7 +264,7 @@ class Crm:
         self.require(CONTACT_WRITE)
         relationships = Relationship.objects.filter(_either_side(contact_id))
         with audited_transaction(self._audit_actor):
-            _find(relationships, relationship_id, NotFoundError).delete()
+            find_record(relationships, relationship_id, NotFoundError).delete()
 
     def contact_relationships(self, contact_id: int) -> list[RelatedContact]:
         """Return a Contact's Relationships from either side, sorted by label, then name."""
@@ -284,136 +275,6 @@ class Crm:
         )
         links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
         return sorted(links, key=lambda link: (link.label, link.contact.heading))
-
-    def list_permissions(self) -> dict[str, str]:
-        """Return every Permission a Role may hold, with its description."""
-        self.require(ACCESS_MANAGE)
-        return permission_catalogue()
-
-    def list_roles(self) -> list[Role]:
-        self.require(ACCESS_MANAGE)
-        return list(Role.objects.order_by("-is_preset", "name"))
-
-    def get_role(self, role_id: int) -> Role:
-        self.require(ACCESS_MANAGE)
-        return _find(Role.objects.all(), role_id, NotFoundError)
-
-    def create_role(
-        self, name: str, permissions: Collection[str], requires_two_step: bool = False
-    ) -> Role:
-        self.require(ACCESS_MANAGE)
-        role = Role(name=name, permissions=list(permissions), requires_two_step=requires_two_step)
-        return self._save_new_role(role)
-
-    def clone_role(self, role_id: int, name: str) -> Role:
-        """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
-        self.require(ACCESS_MANAGE)
-        source = _find(Role.objects.all(), role_id, NotFoundError)
-        clone = Role(
-            name=name,
-            permissions=list(source.permissions),
-            requires_two_step=source.requires_two_step,
-            cloned_from=source,
-        )
-        return self._save_new_role(clone)
-
-    def update_role(
-        self,
-        role_id: int,
-        name: str,
-        permissions: Collection[str],
-        *,
-        requires_two_step: bool,
-    ) -> Role:
-        """Replace a Role's name, Permissions, and two-step requirement. A preset is refused."""
-        self.require(ACCESS_MANAGE)
-        with audited_transaction(self._audit_actor):
-            role = _find(Role.objects.select_for_update(), role_id, NotFoundError)
-            if role.is_preset:
-                raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
-            role.name = name
-            role.permissions = list(permissions)
-            role.requires_two_step = requires_two_step
-            role.full_clean()
-            role.save()
-        return role
-
-    def _save_new_role(self, role: Role) -> Role:
-        role.full_clean()
-        with audited_transaction(self._audit_actor):
-            role.save()
-        return role
-
-    def list_groups(self) -> list[Group]:
-        self.require(ACCESS_MANAGE)
-        return list(Group.objects.order_by("name").prefetch_related("roles", "members"))
-
-    def get_group(self, group_id: int) -> Group:
-        self.require(ACCESS_MANAGE)
-        return _find(Group.objects.prefetch_related("roles", "members"), group_id, NotFoundError)
-
-    def create_group(
-        self, name: str, role_ids: Collection[int], member_ids: Collection[int]
-    ) -> Group:
-        self.require(ACCESS_MANAGE)
-        roles, members = _roles_and_users(role_ids, member_ids)
-        with audited_transaction(self._audit_actor):
-            return _save_group(Group(name=name), roles, members)
-
-    def update_group(
-        self, group_id: int, name: str, role_ids: Collection[int], member_ids: Collection[int]
-    ) -> Group:
-        """Rename a Group and replace its Roles and members."""
-        self.require(ACCESS_MANAGE)
-        roles, members = _roles_and_users(role_ids, member_ids)
-        with audited_transaction(self._audit_actor):
-            group = _find(Group.objects.select_for_update(), group_id, NotFoundError)
-            group.name = name
-            return _save_group(group, roles, members)
-
-    def list_users(self) -> list[User]:
-        """Return the active users an Admin can add to a Group."""
-        self.require(ACCESS_MANAGE)
-        return list(User.objects.filter(is_active=True).order_by("username"))
-
-    def list_notices(self) -> list[Notice]:
-        """Return the notices no Admin has dismissed yet, newest first."""
-        self.require(ACCESS_MANAGE)
-        return list(Notice.objects.filter(dismissed=False).order_by("-created_at", "-id"))
-
-    def list_invitations(self) -> list[Invitation]:
-        """Return the invitations nobody has accepted yet, expired ones included."""
-        self.require(ACCESS_MANAGE)
-        return list(Invitation.objects.filter(accepted_at__isnull=True).order_by("email"))
-
-    def invite(self, email: str, link_for: Callable[[str], str]) -> Invitation:
-        """Invite an email address to create a local account, and send the invitation email.
-
-        Inviting an address again replaces its link. `link_for` turns the link's secret token
-        into the full URL the email shows. If the email can't be sent, nothing is saved.
-        """
-        self.require(ACCESS_MANAGE)
-        email = email.strip().lower()
-        _refuse_address_unfit_for_account(email)
-        token, token_hash = new_token()
-        with audited_transaction(self._audit_actor):
-            invitation = Invitation.objects.select_for_update().filter(
-                email=email
-            ).first() or Invitation(email=email)
-            invitation.token_hash = token_hash
-            invitation.invited_at = timezone.now()
-            invitation.accepted_at = None
-            invitation.full_clean()
-            invitation.save()
-            send_invitation_email(email, link_for(token))
-        return invitation
-
-    def dismiss_notice(self, notice_id: int) -> None:
-        self.require(ACCESS_MANAGE)
-        with audited_transaction(self._audit_actor):
-            notice = _find(Notice.objects.select_for_update(), notice_id, NotFoundError)
-            notice.dismissed = True
-            notice.save()
 
     def list_plugins(self) -> list[PluginStatus]:
         self.require(PLUGIN_MANAGE)
@@ -471,16 +332,6 @@ class Crm:
         return self.get_plugin(name)
 
 
-def _refuse_address_unfit_for_account(email: str) -> None:
-    """Refuse an address that has an account, or that is too long to become a username."""
-    username_length = User._meta.get_field("username").max_length
-    if len(email) > username_length:
-        message = f"This address is too long. It must be {username_length} characters or fewer."
-        raise ValidationError({"email": message})
-    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
-        raise ValidationError({"email": "This address already has an account."})
-
-
 def _runnable_plugin(name: str) -> DiscoveredPlugin:
     """Find a plugin that discovery accepted. A refused plugin's refusal becomes the error."""
     plugin = find_plugin(name)
@@ -489,15 +340,6 @@ def _runnable_plugin(name: str) -> DiscoveredPlugin:
     if not plugin.accepted:
         raise ValidationError(plugin.refusal)
     return plugin
-
-
-def _find[Record: Contact | Relationship | Role | Group | Notice](
-    records: QuerySet[Record], record_id: int, not_found: type[NotFoundError]
-) -> Record:
-    try:
-        return records.get(pk=record_id)
-    except records.model.DoesNotExist as error:
-        raise not_found(record_id) from error
 
 
 def _lock_contacts(*contact_ids: int) -> None:
@@ -530,27 +372,6 @@ def _as_seen_from(
         label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, label)
         other = relationship.contact
     return RelatedContact(relationship.id, label, contact_summary(other, SUMMARY_FIELDS, hidden))
-
-
-def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:
-    group.full_clean()
-    group.save()
-    group.roles.set(roles)
-    group.members.set(members)
-    return group
-
-
-def _roles_and_users(
-    role_ids: Collection[int], member_ids: Collection[int]
-) -> tuple[list[Role], list[User]]:
-    """Look up a Group's Roles and members, and refuse any id that matches nothing."""
-    roles = list(Role.objects.filter(pk__in=role_ids))
-    members = list(User.objects.filter(pk__in=member_ids))
-    if len(roles) < len(set(role_ids)):
-        raise ValidationError({"role_ids": "A chosen Role does not exist."})
-    if len(members) < len(set(member_ids)):
-        raise ValidationError({"member_ids": "A chosen user does not exist."})
-    return roles, members
 
 
 def _refuse_uneditable_fields(fields: Mapping[str, object]) -> None:
