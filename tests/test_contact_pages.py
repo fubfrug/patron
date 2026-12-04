@@ -161,3 +161,45 @@ def test_staff_see_and_add_sensitive_notes_on_the_contact_page(
     [note] = crm.get_contact(contact.id).notes
     assert note.is_sensitive is True
     assert "Avoid mentioning her ex-spouse" in added.text
+
+
+def test_a_sensitive_note_from_a_user_without_the_permission_is_refused_not_downgraded(
+    volunteer_client: Client, crm: Crm
+) -> None:
+    contact = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+
+    response = volunteer_client.post(
+        f"/contacts/{contact.id}/notes/",
+        {"text": "Avoid mentioning her ex-spouse", "sensitive": "on"},
+    )
+
+    assert response.status_code == 403
+    assert crm.get_contact(contact.id).notes == ()
+
+
+def test_a_contact_page_with_a_sensitive_name_shows_no_name_and_no_blank_heading(
+    volunteer_client: Client, admin_crm: Crm, crm: Crm
+) -> None:
+    contact = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    admin_crm.set_field_sensitive("name", sensitive=True)
+    admin_crm.set_field_sensitive("kind", sensitive=True)
+
+    page = volunteer_client.get(f"/contacts/{contact.id}/").text
+    edit_form = volunteer_client.get(f"/contacts/{contact.id}/edit/").text
+
+    assert "Maria Ortega" not in page
+    assert "Maria Ortega" not in edit_form
+    assert "<h1></h1>" not in page
+    assert "Kind" not in page
+    assert f"Contact {contact.id}" in page
+
+
+def test_a_new_contact_needing_a_hidden_field_is_refused_with_a_message(
+    volunteer_client: Client, admin_crm: Crm
+) -> None:
+    admin_crm.set_field_sensitive("name", sensitive=True)
+
+    response = volunteer_client.post("/contacts/new/", {"kind": "person"})
+
+    assert response.status_code == 200
+    assert "This field cannot be blank." in response.text

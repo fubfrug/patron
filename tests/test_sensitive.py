@@ -124,10 +124,8 @@ def test_a_field_marked_standard_again_shows_again(
     assert volunteer_crm.get_contact(contact.id).fields["phone"] == "817-555-0142"
 
 
-@pytest.mark.parametrize("field_name", ["name", "kind", "id", "no_such_field"])
-def test_only_a_contact_field_other_than_name_and_kind_can_be_sensitive(
-    admin_crm: Crm, field_name: str
-) -> None:
+@pytest.mark.parametrize("field_name", ["id", "no_such_field"])
+def test_only_a_contact_field_can_be_sensitive(admin_crm: Crm, field_name: str) -> None:
     with pytest.raises(ValidationError):
         admin_crm.set_field_sensitive(field_name, sensitive=True)
 
@@ -135,3 +133,28 @@ def test_only_a_contact_field_other_than_name_and_kind_can_be_sensitive(
 def test_marking_a_field_sensitive_needs_access_manage(crm: Crm) -> None:
     with pytest.raises(PermissionDeniedError, match="core:access.manage"):
         crm.set_field_sensitive("phone", sensitive=True)
+
+
+def test_a_note_result_carries_no_hidden_contact_field(
+    admin_crm: Crm, crm: Crm, volunteer_crm: Crm
+) -> None:
+    contact = crm.create_contact(MARIA)
+    admin_crm.set_field_sensitive("phone", sensitive=True)
+
+    added = volunteer_crm.add_note(contact.id, "Loves talking about manatees")
+    [read] = volunteer_crm.get_contact(contact.id).notes
+
+    assert not hasattr(added, "contact")
+    assert not hasattr(read, "contact")
+
+
+@pytest.mark.parametrize("field_name", ["name", "kind"])
+def test_an_admin_can_mark_name_or_kind_sensitive(
+    admin_crm: Crm, crm: Crm, volunteer_crm: Crm, field_name: str
+) -> None:
+    contact = crm.create_contact(MARIA)
+
+    admin_crm.set_field_sensitive(field_name, sensitive=True)
+
+    assert field_name not in volunteer_crm.get_contact(contact.id).fields
+    assert crm.get_contact(contact.id).fields[field_name] == MARIA[field_name]

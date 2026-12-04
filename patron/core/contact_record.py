@@ -8,8 +8,26 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
+
+from django.contrib.auth.models import User
 
 from patron.core.models import AuditEntry, Contact, Note, SensitiveField
+
+
+@dataclass(frozen=True)
+class NoteRecord:
+    """One note as its reader sees it. It holds no link back to the unfiltered Contact."""
+
+    id: int
+    author: User
+    written_at: datetime
+    text: str
+    is_sensitive: bool
+
+    @classmethod
+    def from_note(cls, note: Note) -> NoteRecord:
+        return cls(note.id, note.author, note.written_at, note.text, note.is_sensitive)
 
 
 @dataclass(frozen=True)
@@ -18,7 +36,12 @@ class ContactRecord:
 
     id: int
     fields: Mapping[str, object]
-    notes: tuple[Note, ...]
+    notes: tuple[NoteRecord, ...]
+
+    @property
+    def heading(self) -> str:
+        """The Contact's name, or its id when the reader may not see the name."""
+        return str(self.fields.get("name") or f"Contact {self.id}")
 
     @property
     def display(self) -> dict[str, object]:
@@ -44,7 +67,7 @@ def contact_record(
     return ContactRecord(
         id=contact.id,
         fields={name: getattr(contact, name) for name in field_names if name not in hidden},
-        notes=tuple(notes.order_by("-written_at", "-id")),
+        notes=tuple(NoteRecord.from_note(note) for note in notes.order_by("-written_at", "-id")),
     )
 
 

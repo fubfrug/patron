@@ -17,6 +17,7 @@ from django.http import Http404
 from patron.core.audit_actor import audited_transaction
 from patron.core.contact_record import (
     ContactRecord,
+    NoteRecord,
     contact_record,
     hidden_field_names,
     visible_history,
@@ -46,10 +47,6 @@ EDITABLE_CONTACT_FIELDS = (
     "preferred_contact_method",
     "do_not_contact",
 )
-
-# A Contact's name and kind identify it on every page and in every list, so an Admin cannot
-# mark them Sensitive.
-ALWAYS_STANDARD_FIELDS = ("kind", "name")
 
 
 class NotFoundError(Http404):
@@ -111,7 +108,7 @@ class Crm:
         hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
         return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
 
-    def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> Note:
+    def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
         """Add a note to a Contact, written now by the actor. Older notes stay as they are.
 
         A Sensitive note also needs `core:contact.read_sensitive`, which covers writing
@@ -125,12 +122,12 @@ class Crm:
         note.full_clean()
         with audited_transaction(self._audit_actor):
             note.save()
-        return note
+        return NoteRecord.from_note(note)
 
     def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
         """Mark a Contact field Sensitive, or Standard again."""
         self.require(ACCESS_MANAGE)
-        if field_name not in EDITABLE_CONTACT_FIELDS or field_name in ALWAYS_STANDARD_FIELDS:
+        if field_name not in EDITABLE_CONTACT_FIELDS:
             raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
         with audited_transaction(self._audit_actor):
             if sensitive:

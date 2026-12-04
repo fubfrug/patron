@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -22,16 +23,15 @@ def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
 
 
 class NoteForm(forms.Form):
+    """The add-a-note form.
+
+    The page shows the Sensitive box only to a user who may write Sensitive notes. The form
+    still reads the box from every request, so `Crm` refuses a Sensitive note from anyone
+    else instead of saving it as Standard.
+    """
+
     text = forms.CharField(label="Note", widget=forms.Textarea(attrs={"rows": 3}))
     sensitive = forms.BooleanField(label="Sensitive", required=False)
-
-
-def note_form(crm: Crm, data: object = None) -> NoteForm:
-    """Return the add-a-note form. Only a user who can write Sensitive notes gets the box."""
-    form = NoteForm(data)
-    if not crm.can_read_sensitive():
-        del form.fields["sensitive"]
-    return form
 
 
 @login_required
@@ -40,33 +40,41 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
     form = contact_form_class(crm)(request.POST or None)
     if not form.is_valid():
         return render(request, "core/contact_form.html", {"form": form})
-    contact = crm.create_contact(form.cleaned_data)
+    try:
+        contact = crm.create_contact(form.cleaned_data)
+    except ValidationError as error:
+        # A required field the user may not write, such as a Sensitive name, has no input.
+        form.add_error(None, error.messages)
+        return render(request, "core/contact_form.html", {"form": form})
     return redirect("contact", contact_id=contact.id)
 
 
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     crm = Crm(request.user)
-    return _render_contact(request, crm, contact_id, note_form(crm))
+    return _render_contact(request, crm, contact_id, NoteForm())
 
 
 @login_required
 @require_POST
 def add_note_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     crm = Crm(request.user)
-    form = note_form(crm, request.POST)
+    form = NoteForm(request.POST)
     if not form.is_valid():
         return _render_contact(request, crm, contact_id, form)
-    sensitive = form.cleaned_data.get("sensitive", False)
-    crm.add_note(contact_id, form.cleaned_data["text"], sensitive=sensitive)
+    crm.add_note(contact_id, form.cleaned_data["text"], sensitive=form.cleaned_data["sensitive"])
     return redirect("contact", contact_id=contact_id)
 
 
 def _render_contact(
     request: HttpRequest, crm: Crm, contact_id: int, form: NoteForm
 ) -> HttpResponse:
-    contact = crm.get_contact(contact_id)
-    return render(request, "core/contact.html", {"contact": contact, "note_form": form})
+    context = {
+        "contact": crm.get_contact(contact_id),
+        "note_form": form,
+        "can_write_sensitive": crm.can_read_sensitive(),
+    }
+    return render(request, "core/contact.html", context)
 
 
 @login_required
