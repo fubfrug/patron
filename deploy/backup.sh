@@ -13,10 +13,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/backup_environment.sh"
 
 tag="${1:?usage: deploy/backup.sh TAG}"
 
-if ! backups_configured; then
-    echo "error: backups are not configured. Set RESTIC_REPOSITORY and RESTIC_PASSWORD." >&2
-    exit 1
-fi
+require_backups_configured
 
 ensure_repository
 restic backup --tag "$tag" --stdin-filename "$DUMP_NAME" --stdin-from-command \

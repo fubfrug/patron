@@ -8,9 +8,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/backup_environment.sh"
 
 back_up_before_upgrade() {
-    if python manage.py migrate --check >/dev/null 2>&1; then
-        return
-    fi
     local initialized
     initialized="$(database_initialized)"
     if [[ "$initialized" != t ]]; then
@@ -21,9 +18,11 @@ back_up_before_upgrade() {
         return
     fi
     echo "Migrations are pending. Taking a backup before the upgrade."
-    "$(dirname "${BASH_SOURCE[0]}")/backup.sh" pre-upgrade
+    "$DEPLOY_DIR/backup.sh" pre-upgrade
 }
 
-back_up_before_upgrade
-python manage.py migrate --noinput
+if ! python manage.py migrate --check >/dev/null 2>&1; then
+    back_up_before_upgrade
+    python manage.py migrate --noinput
+fi
 exec gunicorn patron.wsgi --bind 0.0.0.0:8000

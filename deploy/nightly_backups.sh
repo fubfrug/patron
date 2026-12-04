@@ -3,6 +3,9 @@
 # A failed backup is logged, and the next night's backup still runs.
 set -euo pipefail
 
+# shellcheck source=deploy/backup_environment.sh
+source "$(dirname "${BASH_SOURCE[0]}")/backup_environment.sh"
+
 # 08:00 UTC is 2 or 3 a.m. in US Central time, when nobody is likely to be at work.
 readonly BACKUP_TIME_UTC="08:00"
 
@@ -18,7 +21,7 @@ seconds_until_next_backup() {
 
 while true; do
     sleep "$(seconds_until_next_backup)"
-    if ! "$(dirname "${BASH_SOURCE[0]}")/backup.sh" nightly; then
+    if ! "$DEPLOY_DIR/backup.sh" nightly; then
         echo "ERROR: the nightly backup failed. The next one runs at $BACKUP_TIME_UTC UTC." >&2
     fi
 done

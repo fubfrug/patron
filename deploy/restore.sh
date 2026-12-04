@@ -13,10 +13,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/backup_environment.sh"
 
 snapshot="${1:?usage: deploy/restore.sh SNAPSHOT}"
 
-if ! backups_configured; then
-    echo "error: backups are not configured. Set RESTIC_REPOSITORY and RESTIC_PASSWORD." >&2
-    exit 1
-fi
+require_backups_configured
 initialized="$(database_initialized)"
 if [[ "$initialized" == t ]]; then
     echo "error: the database already holds Patron data. Restore only into an empty database." >&2

@@ -35,27 +35,20 @@ pass() {
 # Runs a command in a one-off app container and prints its standard output. All its output also
 # goes to the log files, which the secrets check reads at the end.
 in_app() {
-    docker compose run --rm --no-deps --quiet-pull app "$@" 2>>"$ERROR_LOG_FILE" | tee -a "$LOG_FILE"
+    docker compose run --rm --no-deps --quiet-pull app "$@" 2>>"$ERROR_LOG_FILE" \
+        | tee -a "$LOG_FILE"
 }
 
-wait_for_home_page() {
-    local attempt
-    for attempt in $(seq 1 60); do
-        if docker compose exec -T app python -c \
-            "import urllib.request; urllib.request.urlopen('http://localhost:8000/')" \
-            >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep 1
-    done
-    docker compose logs app >&2
-    fail "the home page did not respond after $attempt attempts"
+# Waits until the app's healthcheck in compose.yaml passes, which means the home page responds.
+wait_for_app() {
+    docker compose up --detach --wait app >/dev/null || fail "the app did not become healthy"
 }
 
-# Counts the snapshots with a tag. Before the first backup there is no repository, so 0.
+# Counts the snapshots with a tag. Before the first backup there is no repository (restic exit
+# code 10), so the count is 0. Any other restic failure fails the check.
 snapshot_count() {
     local tag="$1"
-    in_app sh -c "restic snapshots --tag $tag --json || echo []" \
+    in_app sh -c "restic snapshots --tag $tag --json || { [ \$? = 10 ] && echo []; }" \
         | python3 -c "import json, sys; print(len(json.load(sys.stdin)))"
 }
 
@@ -72,8 +65,9 @@ print(User.objects.filter(username='$RECORD_NAME').exists())" | tail -n 1
 }
 
 check_fresh_install() {
-    docker compose up --build --detach --wait --quiet-pull db app backup >/dev/null
-    wait_for_home_page
+    docker compose up --build --detach --wait --quiet-pull db app backup >/dev/null \
+        || fail "the stack did not start"
+    wait_for_app
     [[ -n "$(docker compose ps --status running --quiet backup)" ]] \
         || fail "the nightly backup service is not running"
     [[ "$(snapshot_count pre-upgrade)" == 0 ]] \
@@ -83,7 +77,8 @@ check_fresh_install() {
 
 check_nightly_backup() {
     in_app python manage.py shell -c \
-        "from django.contrib.auth.models import User; User.objects.create(username='$RECORD_NAME')" \
+        "from django.contrib.auth.models import User; \
+User.objects.create(username='$RECORD_NAME')" \
         >/dev/null
     in_app deploy/backup.sh nightly >/dev/null
     [[ "$(snapshot_count nightly)" == 1 ]] || fail "the nightly backup wrote no snapshot"
@@ -100,17 +95,20 @@ check_pre_upgrade_backup() {
     # Rolling back one app's migrations makes the next start look like an upgrade.
     in_app python manage.py migrate sessions zero >/dev/null
     docker compose restart app >/dev/null
-    wait_for_home_page
+    wait_for_app
     [[ "$(snapshot_count pre-upgrade)" == 1 ]] || fail "the upgrade took no backup"
 
-    local tables_in_backup
-    tables_in_backup="$(in_app sh -c 'restic dump --tag pre-upgrade latest patron.dump \
-        | pg_restore --list' | grep -c 'TABLE public django_session' || true)"
+    local backup_contents tables_in_backup
+    # Single quotes on purpose: $DUMP_NAME expands inside the container.
+    # shellcheck disable=SC2016
+    backup_contents="$(in_app bash -c 'set -euo pipefail; source deploy/backup_environment.sh
+        restic dump --tag pre-upgrade latest "$DUMP_NAME" | pg_restore --list')"
+    tables_in_backup="$(grep -c 'TABLE public django_session' <<<"$backup_contents" || true)"
     [[ "$tables_in_backup" == 0 ]] || fail "the pre-upgrade backup ran after the migrations"
     pass "an upgrade takes a backup before migrations run"
 
     docker compose restart app >/dev/null
-    wait_for_home_page
+    wait_for_app
     [[ "$(snapshot_count pre-upgrade)" == 1 ]] \
         || fail "a restart with no pending migrations took a backup"
     pass "a restart with no upgrade takes no backup"
@@ -133,7 +131,7 @@ check_restore() {
     docker compose up --detach --wait db backup-storage >/dev/null
     in_app deploy/restore.sh "$snapshot_id" >/dev/null
     docker compose up --detach app >/dev/null
-    wait_for_home_page
+    wait_for_app
     [[ "$(record_exists)" == "True" ]] || fail "the restored database lacks the record"
     pass "the restore procedure produces a working Patron with the backed-up data"
 }

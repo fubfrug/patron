@@ -31,6 +31,15 @@ services:
       PATRON_DB_PASSWORD: ${PATRON_DB_PASSWORD:-patron}
     ports:
       - "127.0.0.1:${PATRON_APP_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/')
+      interval: 2s
+      timeout: 5s
+      retries: 30
     depends_on:
       db:
         condition: service_healthy
@@ -42,6 +51,7 @@ services:
     init: true
     restart: unless-stopped
     env_file: *backup-env-file
+    # The same settings as the app, for the PATRON_DB_* values that pg_dump needs.
     environment: *app-environment
     depends_on:
       db:
