@@ -134,6 +134,44 @@ class ContactMerge(models.Model):
         db_table = "contact_merges"
 
 
+class SuggestedMatch(models.Model):
+    """A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
+
+    `contact` is the Contact `find_or_suggest` created, and `matched_contact` the existing one
+    it resembles. A pair has at most one row, whichever way round. A rejected row stays, so the
+    pair is never suggested again. Confirming merges the pair, and the merge deletes the row.
+    """
+
+    class Reason(models.TextChoices):
+        EMAIL = "email", "Same email"
+        NAME_AND_ZIP = "name_and_zip", "Same name and ZIP"
+        PHONE = "phone", "Same phone"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for staff"
+        REJECTED = "rejected", "Rejected"
+
+    contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+    matched_contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    suggested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "suggested_matches"
+        constraints = [
+            models.UniqueConstraint(
+                Least("contact", "matched_contact"),
+                Greatest("contact", "matched_contact"),
+                name="uniq_suggested_matches_pair",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(contact=models.F("matched_contact")),
+                name="suggested_matches_not_to_self",
+            ),
+        ]
+
+
 class Note(models.Model):
     """A dated note about a Contact, kept with its author.
 
