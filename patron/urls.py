@@ -5,6 +5,15 @@ from __future__ import annotations
 from django.contrib.auth.views import LoginView
 from django.urls import path
 
+from patron.core.access_pages import (
+    clone_role_page,
+    group_page,
+    groups_page,
+    new_group_page,
+    new_role_page,
+    role_page,
+    roles_page,
+)
 from patron.core.contact_pages import contact_page, edit_contact_page, new_contact_page
 from patron.home_page import home_page
 
@@ -14,4 +23,11 @@ urlpatterns = [
     path("contacts/new/", new_contact_page, name="new_contact"),
     path("contacts/<int:contact_id>/", contact_page, name="contact"),
     path("contacts/<int:contact_id>/edit/", edit_contact_page, name="edit_contact"),
+    path("access/roles/", roles_page, name="roles"),
+    path("access/roles/new/", new_role_page, name="new_role"),
+    path("access/roles/<int:role_id>/", role_page, name="role"),
+    path("access/roles/<int:role_id>/clone/", clone_role_page, name="clone_role"),
+    path("access/groups/", groups_page, name="groups"),
+    path("access/groups/new/", new_group_page, name="new_group"),
+    path("access/groups/<int:group_id>/", group_page, name="group"),
 ]

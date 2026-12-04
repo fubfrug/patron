@@ -16,6 +16,9 @@ AUDIT_ACTOR_SETTING = "patron.audit_actor"
 # The named system actor that migrations write as. Audit rows show this value as their actor.
 MIGRATION_ACTOR = "system:migrations"
 
+# The named system actor for an operator's management commands, such as `add_group_member`.
+COMMAND_LINE_ACTOR = "system:command-line"
+
 
 @contextmanager
 def audited_transaction(actor: str) -> Iterator[None]:

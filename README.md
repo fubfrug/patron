@@ -41,6 +41,14 @@ The stack uses development values for the secret key and the database password. 
 
 If port 8000 or 5432 is already in use, set `PATRON_APP_PORT` or `PATRON_DB_PORT` to a free port.
 
+### Make the first Admin
+
+Users get Permissions only through Groups. A new database has one Group, Admins, which holds the preset Admin Role.
+
+1. Run `docker compose exec app python manage.py createsuperuser` to make an account. Patron ignores the superuser flag. The account has no Permissions yet.
+2. Run `docker compose exec app python manage.py add_group_member Admins <username>`.
+3. Sign in and open <http://localhost:8000/access/roles/>. The page lists the preset Roles.
+
 ### Back up and upgrade
 
 Patron takes an encrypted nightly backup to off-site storage, and a backup before each upgrade. Backups stay off until you configure them. [docs/backups.md](./docs/backups.md) explains how to set up backups, restore from a backup, and upgrade.

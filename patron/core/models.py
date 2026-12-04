@@ -6,7 +6,11 @@ has no audit actor, so a direct `save()` or `update()` fails.
 
 from __future__ import annotations
 
+from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
+
+from patron.core.permissions import refuse_unknown_permissions
 
 
 class Contact(models.Model):
@@ -65,3 +69,39 @@ class AuditEntry(models.Model):
     class Meta:
         db_table = "audit_entries"
         indexes = [models.Index(fields=["contact_id"], name="idx_audit_entries_contact_id")]
+
+
+class Role(models.Model):
+    """A named set of Permissions. A preset Role is a read-only template that Admins clone."""
+
+    name = models.CharField(max_length=100, unique=True)
+    permissions = ArrayField(
+        models.CharField(max_length=100),
+        default=list,
+        blank=True,
+        validators=[refuse_unknown_permissions],
+    )
+    is_preset = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "roles"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Group(models.Model):
+    """A set of users that holds Roles. Users get Permissions only through Groups."""
+
+    name = models.CharField(max_length=100, unique=True)
+    roles = models.ManyToManyField(Role, related_name="groups", blank=True, db_table="group_roles")
+    # No reverse accessor: Django's own `User.groups` already takes that name.
+    members = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, related_name="+", blank=True, db_table="group_members"
+    )
+
+    class Meta:
+        db_table = "groups"
+
+    def __str__(self) -> str:
+        return self.name
