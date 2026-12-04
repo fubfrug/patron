@@ -12,6 +12,8 @@ from django.test import Client
 from pytest_django.fixtures import Settings
 
 from patron.core.crm import Crm
+from patron.core.plugin_discovery import DiscoveredPlugin
+from patron.core.plugin_manifest import parse_manifest
 
 
 @pytest.fixture
@@ -140,3 +142,44 @@ def test_the_role_form_offers_an_installed_plugins_permissions(
     admin_crm.install_plugin("widgets", accept_full_access=True)
 
     assert "widgets:widget.read" in admin_client.get("/access/roles/new/").text
+
+
+def test_the_plugin_page_says_when_a_restart_starts_the_plugin(
+    admin_client: Client, admin_crm: Crm, settings: Settings
+) -> None:
+    manifest = parse_manifest('name = "gizmos"\nkind = "feature"\ncontract_versions = [1]')
+    settings.PATRON_PLUGINS = (
+        *settings.PATRON_PLUGINS,
+        DiscoveredPlugin("gizmos", "gizmos", manifest, ""),
+    )
+    admin_crm.install_plugin("gizmos", accept_full_access=True)
+
+    assert "Restart Patron to start this plugin" in admin_client.get("/plugins/gizmos/").text
+
+
+def test_a_dependency_refusal_shows_on_the_page_and_changes_nothing(
+    admin_client: Client, admin_crm: Crm, settings: Settings
+) -> None:
+    manifest = parse_manifest(
+        'name = "gizmos"\nkind = "feature"\ncontract_versions = [1]\nrequires = ["widgets"]'
+    )
+    settings.PATRON_PLUGINS = (
+        *settings.PATRON_PLUGINS,
+        DiscoveredPlugin("gizmos", "patron.gizmos", manifest, ""),
+    )
+    admin_crm.install_plugin("widgets", accept_full_access=True)
+    admin_crm.install_plugin("gizmos")
+
+    refused = admin_client.post("/plugins/widgets/disable/")
+
+    assert refused.status_code == 200
+    assert "The plugin gizmos requires it" in refused.text
+    assert admin_crm.get_plugin("widgets").state == "enabled"
+
+    admin_crm.disable_plugin("gizmos")
+    admin_crm.disable_plugin("widgets")
+    refused = admin_client.post("/plugins/gizmos/enable/")
+
+    assert refused.status_code == 200
+    assert "Install and enable widgets first" in refused.text
+    assert admin_crm.get_plugin("gizmos").state == "disabled"

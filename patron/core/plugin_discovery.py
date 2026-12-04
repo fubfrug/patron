@@ -1,20 +1,23 @@
 """Plugin discovery: find each plugin by entry point and refuse one that cannot start.
 
-Settings call `discover_plugins()` once, at startup, and add each accepted Feature plugin to
-`INSTALLED_APPS`. A refused plugin never becomes a Django app, so none of its code runs. The
-refusal goes to the error log and to the Plugins page.
+Settings call `discover_plugins()` once, at startup. Discovery reads each `plugin.toml`
+without importing any package, so no plugin code runs. A refusal goes to the error log and to
+the Plugins page.
 
-Discovery reads each `plugin.toml` without importing the plugin's package.
+Settings then load a Feature plugin as a Django app only when Patron ships it, or when an
+Admin installed it and so accepted the full-access warning. A newly installed third-party
+Feature plugin starts at the next restart.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
+from importlib.machinery import PathFinder
 from importlib.metadata import EntryPoint, entry_points
-from importlib.util import find_spec
 from pathlib import Path
+from typing import Protocol
 
 from patron.core.plugin_manifest import (
     MANIFEST_FILE,
@@ -86,11 +89,42 @@ def discover_plugins(
     return tuple(plugins)
 
 
-def feature_plugin_apps(plugins: Iterable[DiscoveredPlugin]) -> list[str]:
-    """Return the Django app of each accepted Feature plugin, for `INSTALLED_APPS`."""
+def feature_plugin_apps(
+    plugins: Iterable[DiscoveredPlugin], installed_names: Collection[str]
+) -> list[str]:
+    """Return the Django apps to load: each accepted Feature plugin that may run code.
+
+    A third-party Feature plugin runs only once an Admin has installed it. A disabled plugin
+    stays loaded, so enabling it again needs no restart; removing it unloads it at restart.
+    """
     return [
-        plugin.module for plugin in plugins if plugin.accepted and plugin.manifest.kind == "feature"
+        plugin.module
+        for plugin in plugins
+        if plugin.accepted
+        and plugin.manifest.kind == "feature"
+        and (plugin.first_party or plugin.name in installed_names)
     ]
+
+
+class Cursor(Protocol):
+    """The part of a DB-API cursor that `installed_plugin_names` uses."""
+
+    def execute(self, query: str) -> object: ...
+
+    def fetchall(self) -> list[tuple[object, ...]]: ...
+
+
+def installed_plugin_names(cursor: Cursor) -> frozenset[str]:
+    """Read which plugins an Admin installed, before Django's database layer is ready.
+
+    Before the first migration there is no table yet, and so no installed plugin.
+    """
+    cursor.execute("SELECT to_regclass('installed_plugins') IS NOT NULL")
+    [(table_exists,)] = cursor.fetchall()
+    if not table_exists:
+        return frozenset()
+    cursor.execute("SELECT name FROM installed_plugins")
+    return frozenset(str(name) for (name,) in cursor.fetchall())
 
 
 def contract_refusal(
@@ -117,14 +151,18 @@ def _check(entry_point: EntryPoint, contract_version: int, taken: set[str]) -> D
 
 
 def _manifest_path(module: str) -> Path:
-    """Find the package's `plugin.toml` without running the package's code."""
-    try:
-        spec = find_spec(module)
-    except ModuleNotFoundError:
-        spec = None
-    if spec is None or not spec.submodule_search_locations:
-        raise FileNotFoundError(f"Patron cannot find the package {module}.")
-    path = Path(next(iter(spec.submodule_search_locations))) / MANIFEST_FILE
+    """Find the package's `plugin.toml` without running its code or its parents' code.
+
+    `importlib.util.find_spec` would import each parent package, so this walks the import
+    path one package at a time instead.
+    """
+    search_path = None
+    for part in module.split("."):
+        spec = PathFinder.find_spec(part, search_path)
+        if spec is None or not spec.submodule_search_locations:
+            raise FileNotFoundError(f"Patron cannot find the package {module}.")
+        search_path = list(spec.submodule_search_locations)
+    path = Path(search_path[0]) / MANIFEST_FILE
     if not path.is_file():
         raise FileNotFoundError(f"The package {module} has no {MANIFEST_FILE}.")
     return path

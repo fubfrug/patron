@@ -9,7 +9,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from patron.core.plugin_discovery import discover_plugins, feature_plugin_apps
+import psycopg
+
+from patron.core.plugin_discovery import (
+    discover_plugins,
+    feature_plugin_apps,
+    installed_plugin_names,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -17,18 +23,6 @@ SECRET_KEY = os.environ["PATRON_SECRET_KEY"]
 DEBUG = os.environ.get("PATRON_DEBUG", "false").lower() == "true"
 ALLOWED_HOSTS = os.environ.get("PATRON_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
-# Every plugin found by entry point, accepted or refused. Each accepted Feature plugin becomes
-# a Django app, so its tables exist whether or not an Admin has installed it. The core checks
-# whether a plugin is installed and enabled before it grants any of the plugin's Permissions.
-PATRON_PLUGINS = discover_plugins()
-
-CORE_APPS = [
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "patron.core",
-]
-INSTALLED_APPS = [*CORE_APPS, *feature_plugin_apps(PATRON_PLUGINS)]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -67,6 +61,40 @@ DATABASES = {
         "PASSWORD": os.environ["PATRON_DB_PASSWORD"],
     }
 }
+
+# Every plugin found by entry point, accepted or refused.
+PATRON_PLUGINS = discover_plugins()
+
+
+def _installed_plugin_names() -> frozenset[str]:
+    """Read the installed plugins straight from PostgreSQL: Django's ORM is not ready yet.
+
+    If the database is unreachable, startup fails here rather than run without its plugins.
+    """
+    database = DATABASES["default"]
+    with (
+        psycopg.connect(
+            host=database["HOST"],
+            port=database["PORT"],
+            dbname=database["NAME"],
+            user=database["USER"],
+            password=database["PASSWORD"],
+        ) as connection,
+        connection.cursor() as cursor,
+    ):
+        return installed_plugin_names(cursor)
+
+
+CORE_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "patron.core",
+]
+# A third-party Feature plugin's code loads only after an Admin installs it and accepts the
+# full-access warning. The core still checks that a plugin is enabled before it grants any of
+# the plugin's Permissions.
+INSTALLED_APPS = [*CORE_APPS, *feature_plugin_apps(PATRON_PLUGINS, _installed_plugin_names())]
 
 LOGIN_REDIRECT_URL = "/"
 

@@ -1,7 +1,8 @@
 """Test settings: Patron's settings, the test-only `migration_writer` app, and the widgets plugin.
 
-The widgets plugin is a small Feature plugin that the plugin lifecycle tests run against. It is
-discovered the way an installed plugin is, from an entry point.
+The widgets plugin is a small third-party Feature plugin that the plugin lifecycle tests run
+against. It is discovered from an entry point, and loaded as if an Admin had installed it, so
+its table exists in the test database.
 """
 
 from __future__ import annotations
@@ -17,4 +18,8 @@ WIDGETS_ENTRY_POINT = EntryPoint(
 )
 
 PATRON_PLUGINS = discover_plugins([WIDGETS_ENTRY_POINT])
-INSTALLED_APPS = [*CORE_APPS, *feature_plugin_apps(PATRON_PLUGINS), "tests.migration_writer"]
+INSTALLED_APPS = [
+    *CORE_APPS,
+    *feature_plugin_apps(PATRON_PLUGINS, {"widgets"}),
+    "tests.migration_writer",
+]

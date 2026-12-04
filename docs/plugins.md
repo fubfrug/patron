@@ -66,8 +66,17 @@ reason on the Plugins page when:
 - `contract_versions` holds neither the core's current Plugin contract version nor the one
   before it
 
-Patron adds each accepted Feature plugin to `INSTALLED_APPS`, so its migrations run. A refused
-plugin never becomes a Django app.
+Discovery never imports a plugin's package or its parent packages. A refused plugin never
+becomes a Django app.
+
+Patron loads an accepted Feature plugin as a Django app, and runs its migrations, only when one
+of these is true:
+
+- Patron ships the plugin.
+- An Admin installed the plugin, and so accepted the full-access warning.
+
+A third-party Feature plugin therefore starts at the first restart after an Admin installs it.
+The plugin's page says so until then.
 
 ## What an Admin can do
 

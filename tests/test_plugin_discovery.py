@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from importlib.metadata import EntryPoint
 from pathlib import Path
 
 import pytest
+from django.db import connection
 
+from patron.core.crm import Crm
 from patron.core.plugin_discovery import (
     ENTRY_POINT_GROUP,
     PLUGIN_CONTRACT_VERSION,
     discover_plugins,
     feature_plugin_apps,
+    installed_plugin_names,
 )
 
 GOOD_MANIFEST = """
@@ -36,9 +40,13 @@ def make_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MakePackage
     monkeypatch.syspath_prepend(str(tmp_path))
 
     def make(module: str, manifest: str | None, name: str | None = None) -> EntryPoint:
-        package = tmp_path / module
-        package.mkdir()
-        (package / "__init__.py").write_text("")
+        parts = module.split(".")
+        package = tmp_path.joinpath(*parts)
+        package.mkdir(parents=True)
+        # Discovery must never run a plugin's code, so importing any of these packages fails.
+        for depth in range(1, len(parts) + 1):
+            init = tmp_path.joinpath(*parts[:depth], "__init__.py")
+            init.write_text("raise RuntimeError('discovery ran plugin code')")
         if manifest is not None:
             (package / "plugin.toml").write_text(manifest)
         return entry_point(name or module, module)
@@ -60,7 +68,7 @@ def test_the_widgets_plugin_is_discovered_and_accepted() -> None:
     assert widgets.first_party is False
 
 
-def test_an_accepted_feature_plugin_becomes_a_django_app(make_package: MakePackage) -> None:
+def test_an_installed_feature_plugin_becomes_a_django_app(make_package: MakePackage) -> None:
     plugins = discover_plugins(
         [
             make_package("gizmos", good("gizmos")),
@@ -69,7 +77,44 @@ def test_an_accepted_feature_plugin_becomes_a_django_app(make_package: MakePacka
         ]
     )
 
-    assert feature_plugin_apps(plugins) == ["gizmos"]
+    assert feature_plugin_apps(plugins, {"gizmos", "syncer", "broken"}) == ["gizmos"]
+
+
+def test_a_third_party_feature_plugin_stays_unloaded_until_an_admin_installs_it(
+    make_package: MakePackage,
+) -> None:
+    plugins = discover_plugins([make_package("gizmos", good("gizmos"))])
+
+    assert feature_plugin_apps(plugins, installed_names=set()) == []
+
+
+def test_a_first_party_feature_plugin_loads_before_it_is_installed() -> None:
+    [first_party] = discover_plugins([entry_point("widgets", "tests.widgets_plugin")])
+    shipped = replace(first_party, module="patron.widgets")
+
+    assert feature_plugin_apps([shipped], installed_names=set()) == ["patron.widgets"]
+
+
+def test_discovery_finds_a_nested_package_without_running_its_parents(
+    make_package: MakePackage,
+) -> None:
+    [nested] = discover_plugins([make_package("vendor.gizmos", good("gizmos"), name="gizmos")])
+
+    assert nested.refusal == ""
+    assert nested.module == "vendor.gizmos"
+
+
+def test_startup_reads_the_names_of_installed_plugins(admin_crm: Crm) -> None:
+    admin_crm.install_plugin("widgets", accept_full_access=True)
+
+    with connection.cursor() as cursor:
+        assert installed_plugin_names(cursor) == {"widgets"}
+
+
+def test_startup_reads_no_installed_plugins_before_the_first_migration(db: None) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE installed_plugins RENAME TO installed_plugins_hidden")
+        assert installed_plugin_names(cursor) == frozenset()
 
 
 def test_an_invalid_manifest_stops_the_plugin_with_a_clear_message(

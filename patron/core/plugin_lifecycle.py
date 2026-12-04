@@ -38,6 +38,8 @@ class PluginStatus:
     first_party: bool
     retention_notice: str
     needs_full_access_warning: bool
+    # An installed Feature plugin whose code is not loaded yet, until Patron restarts.
+    restart_needed: bool
 
 
 def full_access_warning(name: str) -> str:
@@ -165,11 +167,17 @@ def _status(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> PluginStat
         first_party=plugin.first_party,
         retention_notice=manifest.retention_notice if manifest else "",
         needs_full_access_warning=plugin.needs_full_access_warning,
+        restart_needed=_restart_needed(plugin, row),
     )
 
 
+def _restart_needed(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> bool:
+    is_feature = plugin.accepted and plugin.manifest.kind == "feature"
+    return is_feature and row is not None and not apps.is_installed(plugin.module)
+
+
 def _missing_status(row: InstalledPlugin) -> PluginStatus:
-    return PluginStatus(row.name, "", _state(row), MISSING_PACKAGE, False, "", False)
+    return PluginStatus(row.name, "", _state(row), MISSING_PACKAGE, False, "", False, False)
 
 
 def _state(row: InstalledPlugin | None) -> str:

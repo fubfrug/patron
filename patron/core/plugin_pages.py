@@ -7,6 +7,8 @@ the Admin ticks the box that accepts the warning.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
@@ -68,15 +70,15 @@ def remove_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
 @require_POST
 @login_required
 def disable_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
-    Crm(request.user).disable_plugin(name)
-    return redirect("plugin", name=name)
+    crm = Crm(request.user)
+    return _switch_or_refuse(request, crm, name, lambda data: crm.disable_plugin(name))
 
 
 @require_POST
 @login_required
 def enable_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
-    Crm(request.user).enable_plugin(name)
-    return redirect("plugin", name=name)
+    crm = Crm(request.user)
+    return _switch_or_refuse(request, crm, name, lambda data: crm.enable_plugin(name))
 
 
 @login_required
@@ -87,8 +89,23 @@ def export_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
     return response
 
 
+def _switch_or_refuse(
+    request: HttpRequest, crm: Crm, name: str, switch: Callable[[dict[str, object]], PluginStatus]
+) -> HttpResponse:
+    """Enable or disable the plugin. A refusal, such as a dependency, shows on the page."""
+    switch_form = forms.Form(request.POST)
+    if save_or_add_errors(switch_form, switch) is not None:
+        return redirect("plugin", name=name)
+    return _render_plugin(request, crm, name, InstallForm(), RemoveForm(), switch_form)
+
+
 def _render_plugin(
-    request: HttpRequest, crm: Crm, name: str, install_form: InstallForm, remove_form: RemoveForm
+    request: HttpRequest,
+    crm: Crm,
+    name: str,
+    install_form: InstallForm,
+    remove_form: RemoveForm,
+    switch_form: forms.Form | None = None,
 ) -> HttpResponse:
     plugin = crm.get_plugin(name)
     installed = plugin.state != NOT_INSTALLED
@@ -99,6 +116,7 @@ def _render_plugin(
         "removal_warning": removal_warning(plugin) if installed else "",
         "install_form": install_form,
         "remove_form": remove_form,
+        "switch_form": switch_form or forms.Form(),
     }
     return render(request, "core/plugin.html", context)
 

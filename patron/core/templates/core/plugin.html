@@ -18,7 +18,9 @@
       <p><button type="submit">Install</button></p>
     </form>
   {% else %}
+    {% if plugin.restart_needed %}<p class="warning">Restart Patron to start this plugin. Its code does not run until then.</p>{% endif %}
     <h2>{% if plugin.state == "enabled" %}Disable{% else %}Enable{% endif %}</h2>
+    {{ switch_form.non_field_errors }}
     {% if plugin.state == "enabled" %}
       <p>A disabled plugin keeps its data, but its Permissions grant nothing until you enable it again.</p>
       <form method="post" action="{% url 'disable_plugin' plugin.name %}">

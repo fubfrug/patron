@@ -311,3 +311,16 @@ def test_a_failed_sync_is_logged_and_changes_nothing(
     assert not admin_crm.get_role(
         next(role.id for role in admin_crm.list_roles() if role.name == "Auditor")
     ).is_preset
+
+
+def test_a_newly_installed_third_party_feature_plugin_starts_at_the_next_restart(
+    admin_crm: Crm, settings: Settings
+) -> None:
+    manifest = parse_manifest('name = "gizmos"\nkind = "feature"\ncontract_versions = [1]')
+    add_plugin(settings, DiscoveredPlugin("gizmos", "gizmos", manifest, ""))
+
+    assert admin_crm.get_plugin("gizmos").restart_needed is False
+    admin_crm.install_plugin("gizmos", accept_full_access=True)
+
+    assert admin_crm.get_plugin("gizmos").restart_needed is True
+    assert admin_crm.get_plugin("widgets").restart_needed is False
