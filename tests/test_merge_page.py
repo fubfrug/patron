@@ -2,21 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import pytest
 from django.test import Client
 
-from patron.core import contact_merge
 from patron.core.contact_merge import register_merge_handler
 from patron.core.crm import Crm
 from patron.core.models import Contact
 
-
-@pytest.fixture(autouse=True)
-def no_registered_handlers(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(contact_merge, "_merge_handlers", {})
-    yield
+pytestmark = pytest.mark.usefixtures("no_merge_handlers")
 
 
 @pytest.fixture

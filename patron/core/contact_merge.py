@@ -17,12 +17,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from django.db.models import ProtectedError, Q, QuerySet
+from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
 from patron.core.models import Contact, ContactMerge, Note, Relationship, Tag
-from patron.core.plugin_manifest import PluginManifest
-from patron.core.plugin_registry import installed_manifests
+from patron.core.plugin_registry import installed_manifests_in_requires_order
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +58,7 @@ def _run_plugin_handlers(kept_id: int, absorbed_id: int) -> None:
 
     A disabled plugin's handler runs too: its records stay, so they must follow the Contact.
     """
-    for manifest in _in_requires_order(installed_manifests()):
+    for manifest in installed_manifests_in_requires_order():
         handler = _merge_handlers.get(manifest.name)
         if handler is None:
             continue
@@ -72,27 +71,6 @@ def _run_plugin_handlers(kept_id: int, absorbed_id: int) -> None:
             raise MergeFailedError(
                 f"Merge failed: {manifest.name} could not move its records."
             ) from error
-
-
-def _in_requires_order(manifests: list[PluginManifest]) -> list[PluginManifest]:
-    """Sort the manifests so each plugin comes after every plugin it requires.
-
-    Installed plugins hold no cycle: a plugin installs only after every plugin it requires.
-    """
-    by_name = {manifest.name: manifest for manifest in manifests}
-    ordered: dict[str, PluginManifest] = {}
-
-    def place(manifest: PluginManifest) -> None:
-        if manifest.name in ordered:
-            return
-        for required in manifest.requires:
-            if required in by_name:
-                place(by_name[required])
-        ordered[manifest.name] = manifest
-
-    for manifest in manifests:
-        place(manifest)
-    return list(ordered.values())
 
 
 def _leave_tombstone(kept_id: int, absorbed_id: int) -> None:
@@ -115,8 +93,14 @@ def _leave_tombstone(kept_id: int, absorbed_id: int) -> None:
 
 def kept_contact_id(absorbed_id: int) -> int | None:
     """Return the id of the Contact that absorbed this id in a merge, or None if none did."""
-    tombstone = ContactMerge.objects.filter(absorbed_contact_id=absorbed_id).first()
-    return tombstone.kept_contact_id if tombstone is not None else None
+    tombstones = ContactMerge.objects.filter(absorbed_contact_id=absorbed_id)
+    return tombstones.values_list("kept_contact_id", flat=True).first()
+
+
+def absorbed_contact_ids(kept_id: int) -> list[int]:
+    """Return the ids of every Contact the kept Contact absorbed, directly or in turn."""
+    tombstones = ContactMerge.objects.filter(kept_contact_id=kept_id)
+    return list(tombstones.values_list("absorbed_contact_id", flat=True))
 
 
 def _move_tags(kept_id: int, absorbed_id: int) -> None:
@@ -131,34 +115,19 @@ def _move_relationships(kept_id: int, absorbed_id: int) -> None:
     """Move each Relationship of the absorbed Contact to the kept Contact.
 
     A Relationship between the two Contacts would link the kept Contact to itself, and one
-    the kept Contact already has with the same Contact would be a copy. Both are dropped.
+    the kept Contact already has with the same Contact and kind would be a copy. Both are
+    dropped, so the moved rows keep the Relationship constraints.
     """
-    _either_side(absorbed_id).filter(_either_side_q(kept_id)).delete()
-    for relationship in _either_side(absorbed_id):
-        other_id = _other_side(relationship, absorbed_id)
-        if _has_relationship(kept_id, relationship.kind, other_id):
-            relationship.delete()
-            continue
-        if relationship.contact_id == absorbed_id:
-            relationship.contact_id = kept_id
-        else:
-            relationship.related_contact_id = kept_id
-        relationship.save(update_fields=["contact", "related_contact"])
-
-
-def _either_side_q(contact_id: int) -> Q:
-    return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
-
-
-def _either_side(contact_id: int) -> QuerySet[Relationship]:
-    return Relationship.objects.filter(_either_side_q(contact_id))
-
-
-def _other_side(relationship: Relationship, contact_id: int) -> int:
-    if relationship.contact_id == contact_id:
-        return relationship.related_contact_id
-    return relationship.contact_id
-
-
-def _has_relationship(contact_id: int, kind: str, other_id: int) -> bool:
-    return _either_side(contact_id).filter(_either_side_q(other_id), kind=kind).exists()
+    absorbed = Relationship.objects.filter(Relationship.involving(absorbed_id))
+    absorbed.filter(Relationship.involving(kept_id)).delete()
+    other_side = Case(
+        When(contact_id=absorbed_id, then=F("related_contact_id")), default=F("contact_id")
+    )
+    kept_copy = Relationship.objects.filter(
+        Relationship.involving(kept_id),
+        Relationship.involving(OuterRef("other_id")),
+        kind=OuterRef("kind"),
+    )
+    absorbed.annotate(other_id=other_side).filter(Exists(kept_copy)).delete()
+    absorbed.filter(contact_id=absorbed_id).update(contact_id=kept_id)
+    absorbed.filter(related_contact_id=absorbed_id).update(related_contact_id=kept_id)

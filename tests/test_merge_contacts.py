@@ -129,3 +129,17 @@ def test_merging_needs_contact_write(admin_crm: Crm) -> None:
         Crm(reader).merge_contacts(kept.id, absorbed.id)
 
     assert admin_crm.get_contact(absorbed.id).id == absorbed.id
+
+
+def test_the_kept_contacts_history_includes_the_absorbed_contacts_history(crm: Crm) -> None:
+    kept = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    absorbed = crm.create_contact({"kind": "person", "name": "María Ortega"})
+
+    crm.merge_contacts(kept.id, absorbed.id)
+
+    created = [
+        entry.row_id
+        for entry in crm.contact_history(kept.id)
+        if entry.event_type == "contact.created"
+    ]
+    assert created == [kept.id, absorbed.id]

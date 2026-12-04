@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-from patron.core import contact_merge
 from patron.core.contact_merge import MergeFailedError
 from patron.core.crm import Crm
 from tests.widgets_plugin.models import Widget
@@ -35,9 +34,8 @@ def test_the_kept_contact_gets_the_absorbed_contacts_plugin_records(crm: Crm) ->
 
 
 def test_a_plugin_record_no_handler_moves_makes_the_merge_fail(
-    crm: Crm, monkeypatch: pytest.MonkeyPatch
+    crm: Crm, no_merge_handlers: None
 ) -> None:
-    monkeypatch.setattr(contact_merge, "_merge_handlers", {})
     kept = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
     absorbed = crm.create_contact({"kind": "person", "name": "María Ortega"})
     crm.add_tag(absorbed.id, "Donor")

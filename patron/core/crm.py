@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from django.db.models.functions import Lower
 
 from patron.core import contact_merge, plugin_lifecycle
@@ -137,8 +137,11 @@ class Crm(AccessAdministration):
     def get_contact(self, contact_id: int) -> ContactRecord:
         """Return a Contact. The id of a Contact absorbed in a merge returns the kept Contact."""
         self.require(CONTACT_READ)
-        contact_id = contact_merge.kept_contact_id(contact_id) or contact_id
-        return self._record(find_record(Contact.objects.all(), contact_id, ContactNotFoundError))
+        contact = Contact.objects.filter(pk=contact_id).first()
+        if contact is None:
+            kept_id = contact_merge.kept_contact_id(contact_id) or contact_id
+            contact = find_record(Contact.objects.all(), kept_id, ContactNotFoundError)
+        return self._record(contact)
 
     def writable_contact_fields(self) -> tuple[str, ...]:
         """Return the Contact fields the actor may set, in the order the pages show them."""
@@ -205,9 +208,14 @@ class Crm(AccessAdministration):
         return [contact_summary(contact, SUMMARY_FIELDS, hidden) for contact in contacts]
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
-        """Return the audit trail of one Contact, oldest first."""
+        """Return the audit trail of one Contact, oldest first.
+
+        It includes the trail of each Contact this one absorbed in a merge.
+        """
         self.require(CONTACT_READ)
-        entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        contact_ids = [contact_id, *contact_merge.absorbed_contact_ids(contact_id)]
+        history = AuditEntry.objects.filter(contact_id__in=contact_ids).order_by("sequence")
+        entries = list(history)
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
     def add_tag(self, contact_id: int, name: str) -> str:
@@ -264,7 +272,7 @@ class Crm(AccessAdministration):
     def remove_relationship(self, contact_id: int, relationship_id: int) -> None:
         """Remove one of a Contact's Relationships, from whichever side it was recorded."""
         self.require(CONTACT_WRITE)
-        relationships = Relationship.objects.filter(_either_side(contact_id))
+        relationships = Relationship.objects.filter(Relationship.involving(contact_id))
         with audited_transaction(self._audit_actor):
             find_record(relationships, relationship_id, NotFoundError).delete()
 
@@ -272,18 +280,17 @@ class Crm(AccessAdministration):
         """Return a Contact's Relationships from either side, sorted by label, then name."""
         self.require(CONTACT_READ)
         hidden = self._hidden_fields()
-        relationships = Relationship.objects.filter(_either_side(contact_id)).select_related(
-            "contact", "related_contact"
-        )
+        relationships = Relationship.objects.filter(
+            Relationship.involving(contact_id)
+        ).select_related("contact", "related_contact")
         links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
         return sorted(links, key=lambda link: (link.label, link.contact.heading))
 
-    def merge_contacts(self, kept_id: int, absorbed_id: int) -> ContactRecord:
+    def merge_contacts(self, kept_id: int, absorbed_id: int) -> None:
         """Merge a duplicate: the kept Contact takes every record of the absorbed Contact.
 
         The absorbed Contact is deleted, and its id then leads to the kept Contact. Every step
-        happens in one transaction, so a plugin handler's failure, `MergeFailedError`,
-        changes nothing. Returns the kept Contact.
+        happens in one transaction, so a plugin's failure, `MergeFailedError`, changes nothing.
         """
         self.require(CONTACT_WRITE)
         if kept_id == absorbed_id:
@@ -291,7 +298,6 @@ class Crm(AccessAdministration):
         with audited_transaction(self._audit_actor):
             _lock_contacts(kept_id, absorbed_id)
             contact_merge.move_records(kept_id, absorbed_id)
-        return self._record(Contact.objects.get(pk=kept_id))
 
     def list_plugins(self) -> list[PluginStatus]:
         self.require(PLUGIN_MANAGE)
@@ -373,10 +379,6 @@ def _lock_contacts(*contact_ids: int) -> None:
 
 def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
     return Tag.objects.filter(contact_id=contact_id, name__iexact=name)
-
-
-def _either_side(contact_id: int) -> Q:
-    return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
 
 
 def _as_seen_from(

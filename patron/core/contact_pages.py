@@ -13,6 +13,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from patron.core.contact_merge import kept_contact_id
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
@@ -70,11 +71,10 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     """Show the Contact. The id of a Contact absorbed in a merge leads to the kept Contact."""
-    crm = Crm(request.user)
-    kept_id = crm.get_contact(contact_id).id
-    if kept_id != contact_id:
+    kept_id = kept_contact_id(contact_id)
+    if kept_id is not None:
         return redirect("contact", contact_id=kept_id)
-    return _render_contact(request, crm, contact_id)
+    return _render_contact(request, Crm(request.user), contact_id)
 
 
 @login_required

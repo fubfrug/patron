@@ -2,27 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import pytest
 from pytest_django.fixtures import Settings
 
-from patron.core import contact_merge
 from patron.core.contact_merge import MergeFailedError, register_merge_handler
 from patron.core.crm import Crm
 from patron.core.models import AuditEntry
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
 
-
-@pytest.fixture(autouse=True)
-def no_registered_handlers(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Empty the registry for each test, so a handler one test registers stays in that test.
-
-    Without it, the registry holds the widgets plugin's own handler.
-    """
-    monkeypatch.setattr(contact_merge, "_merge_handlers", {})
-    yield
+pytestmark = pytest.mark.usefixtures("no_merge_handlers")
 
 
 @pytest.fixture
