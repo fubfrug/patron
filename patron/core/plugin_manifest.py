@@ -231,7 +231,8 @@ def _requested_permission_problem(permission: str, data: Mapping[str, object]) -
         yield f"the requested Permission {permission} matches no core Permission"
     elif owner == name and permission not in _table(data.get("permissions")):
         yield f"the requested Permission {permission} is this plugin's, but it does not declare it"
-    elif owner not in {CORE_PLUGIN, name, *_listed(data.get("requires"))}:
+    # A list, not a set: `name` and `requires` may hold unhashable values in a bad manifest.
+    elif owner not in [CORE_PLUGIN, name, *_listed(data.get("requires"))]:
         yield f"the requested Permission {permission} belongs to a plugin this one does not require"
 
 

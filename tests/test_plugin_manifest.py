@@ -110,3 +110,21 @@ def test_a_plugin_requests_core_permissions_and_those_of_plugins_it_requires() -
 
     assert manifest.requested_permissions == ("core:contact.read", "donations:gift.read")
     assert manifest.permissions == {}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'name = "syncer"\nkind = "integration"\ncontract_versions = [1]\n'
+        'requires = [["donations"]]\nrequested_permissions = ["donations:gift.read"]',
+        'name = ["syncer"]\nkind = "integration"\ncontract_versions = [1]\n'
+        'requested_permissions = ["core:contact.read"]',
+        'name = {plugin = "syncer"}\nkind = "integration"\ncontract_versions = [1]\n'
+        'permissions = []\nrequested_permissions = ["syncer:sync.run"]',
+    ],
+)
+def test_malformed_fields_beside_requested_permissions_still_give_a_clear_refusal(
+    text: str,
+) -> None:
+    with pytest.raises(InvalidManifestError):
+        parse_manifest(text)
