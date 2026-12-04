@@ -28,17 +28,16 @@ from patron.core.contact_record import (
     visible_history,
 )
 from patron.core.contact_search import contacts_matching
+from patron.core.external_identity import is_ldap_account
 from patron.core.invitations import (
     new_token,
     normalized_email,
     refuse_address_unfit_for_account,
     send_invitation_email,
 )
-from patron.core.ldap_settings import LDAP_SCHEMES
 from patron.core.models import (
     AuditEntry,
     Contact,
-    ExternalAccount,
     Group,
     Invitation,
     Note,
@@ -131,15 +130,8 @@ class Crm:
 
         An LDAP account always must. Anyone else must when a Role they hold requires it.
         """
-        return self._is_ldap_account() or (
-            Role.objects.filter(groups__members=self._actor, requires_two_step=True).exists()
-        )
-
-    def _is_ldap_account(self) -> bool:
-        is_ldap = Q()
-        for scheme in LDAP_SCHEMES:
-            is_ldap |= Q(issuer__startswith=scheme)
-        return ExternalAccount.objects.filter(is_ldap, user=self._actor).exists()
+        roles = Role.objects.filter(groups__members=self._actor, requires_two_step=True)
+        return is_ldap_account(self._actor) or roles.exists()
 
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""

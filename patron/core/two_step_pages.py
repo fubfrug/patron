@@ -50,12 +50,15 @@ def confirmed_device(user: User) -> TOTPDevice | None:
 class SignInView(LoginView):
     """The password step. A user with two-step sign-in goes on to the code step.
 
-    When OIDC is set up, the page also offers to sign in with the provider.
+    When OIDC or LDAP is set up, the page also offers to sign in with the provider or directory.
     """
 
     def get_context_data(self, **kwargs: object) -> dict[str, object]:
-        oidc_name = settings.OIDC.name if settings.OIDC else None
-        return {**super().get_context_data(**kwargs), "oidc_name": oidc_name}
+        return {
+            **super().get_context_data(**kwargs),
+            "oidc_name": settings.OIDC.name if settings.OIDC else None,
+            "ldap_name": settings.LDAP.name if settings.LDAP else None,
+        }
 
     def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         user = form.get_user()

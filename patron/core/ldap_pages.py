@@ -59,4 +59,3 @@ def _directory() -> LdapDirectory:
     if directory is None:
         raise Http404("LDAP sign-in is not set up.")
     return directory
-

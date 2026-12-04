@@ -151,3 +151,67 @@ def test_an_oidc_account_is_not_made_to_set_up_two_step_sign_in(
     client.force_login(user)
 
     assert client.get("/contacts/").status_code == 200
+
+
+def test_a_wrong_password_signs_nobody_in_and_says_why(
+    client: Client, directory: FakeLdapDirectory, mapped_group: Group
+) -> None:
+    response = sign_in(client, password="a wrong guess")
+
+    assert response.status_code == 403
+    assert "That username or password is not right." in response.text
+    assert signed_in_user(client) is None
+
+
+def test_a_person_in_no_mapped_group_and_not_invited_cannot_sign_in(
+    client: Client, directory: FakeLdapDirectory, mapped_group: Group
+) -> None:
+    directory.identity = identity(directory_groups=frozenset({"cn=other,dc=example,dc=org"}))
+
+    response = sign_in(client)
+
+    assert response.status_code == 403
+    assert "Ask an Admin to invite you." in response.text
+    assert not User.objects.filter(email="ana@example.org").exists()
+
+
+def test_an_invited_address_signs_in_through_ldap_without_a_mapped_group(
+    client: Client, directory: FakeLdapDirectory, admin_crm: Crm
+) -> None:
+    admin_crm.invite("ana@example.org", lambda token: f"http://testserver/{token}")
+    directory.identity = identity(directory_groups=frozenset())
+
+    response = sign_in(client)
+
+    assert response.url == "/accounts/two-step/"
+    assert signed_in_user(client) is not None
+    assert admin_crm.list_invitations() == []
+
+
+def test_leaving_the_ldap_group_removes_the_group_membership_at_next_sign_in(
+    client: Client, directory: FakeLdapDirectory, mapped_group: Group, admin_crm: Crm
+) -> None:
+    admin_crm.invite("ana@example.org", lambda token: f"http://testserver/{token}")
+    sign_in(client)
+    client.logout()
+    directory.identity = identity(directory_groups=frozenset())
+
+    sign_in(client)
+
+    assert list(mapped_group.members.all()) == []
+
+
+def test_the_sign_in_page_offers_the_configured_directory(
+    client: Client, db: None, settings: object
+) -> None:
+    settings.LDAP = LDAP_SETTINGS
+
+    page = client.get("/accounts/login/")
+
+    assert "Sign in with Example Directory" in page.text
+    assert 'href="/accounts/ldap/"' in page.text
+
+
+def test_without_ldap_configured_the_page_does_not_exist(client: Client, db: None) -> None:
+    assert client.get("/accounts/ldap/").status_code == 404
+    assert "/accounts/ldap/" not in client.get("/accounts/login/").text

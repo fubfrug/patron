@@ -1,6 +1,6 @@
 """Sign-in through a directory: the external identity record and who it admits.
 
-OIDC (and later LDAP) sits behind an outgoing port that produces one `ExternalIdentity`.
+OIDC and LDAP each sit behind an outgoing port that produces one `ExternalIdentity`.
 `sign_in_external` decides whether that identity may sign in and returns its user. On every
 sign-in, `map_directory_groups` sets the user's membership of each directory-managed Group.
 
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from patron.core.audit_actor import DIRECTORY_ACTOR, audited_transaction, user_actor
 from patron.core.invitations import (
@@ -25,6 +25,7 @@ from patron.core.invitations import (
     open_invitations,
     refuse_address_unfit_for_account,
 )
+from patron.core.ldap_settings import LDAP_SCHEMES
 from patron.core.models import ExternalAccount, Group, Invitation
 
 NOT_ADMITTED = (
@@ -68,6 +69,14 @@ def sign_in_external(identity: ExternalIdentity) -> User:
     if not granted and not account.admitted_by_invitation:
         raise SignInRefusedError(NOT_ADMITTED)
     return account.user
+
+
+def is_ldap_account(user: User) -> bool:
+    """Return whether the user signs in through LDAP. An LDAP issuer is the directory's URL."""
+    is_ldap = Q()
+    for scheme in LDAP_SCHEMES:
+        is_ldap |= Q(issuer__startswith=scheme)
+    return ExternalAccount.objects.filter(is_ldap, user=user).exists()
 
 
 def map_directory_groups(user: User, directory_groups: Collection[str]) -> list[Group]:
