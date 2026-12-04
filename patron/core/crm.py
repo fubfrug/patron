@@ -7,14 +7,15 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.http import Http404
+from django.utils import timezone
 
-from patron.core.audit_actor import audited_transaction
+from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
@@ -22,7 +23,16 @@ from patron.core.contact_record import (
     hidden_field_names,
     visible_history,
 )
-from patron.core.models import AuditEntry, Contact, Group, Note, Role, SensitiveField
+from patron.core.invitations import new_token, send_invitation_email
+from patron.core.models import (
+    AuditEntry,
+    Contact,
+    Group,
+    Invitation,
+    Note,
+    Role,
+    SensitiveField,
+)
 from patron.core.permissions import (
     ACCESS_MANAGE,
     CONTACT_READ,
@@ -65,7 +75,7 @@ class Crm:
 
     def __init__(self, actor: User) -> None:
         self._actor = actor
-        self._audit_actor = f"user:{actor.pk}"
+        self._audit_actor = user_actor(actor)
 
     def permissions(self) -> frozenset[str]:
         """Return every Permission the actor holds through the Roles of their Groups."""
@@ -73,6 +83,10 @@ class Crm:
             "permissions", flat=True
         )
         return frozenset(name for names in role_permissions for name in names)
+
+    def two_step_required(self) -> bool:
+        """Return whether a Role the actor holds requires two-step sign-in."""
+        return Role.objects.filter(groups__members=self._actor, requires_two_step=True).exists()
 
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""
@@ -166,18 +180,35 @@ class Crm:
         self.require(ACCESS_MANAGE)
         return _find(Role.objects.all(), role_id, NotFoundError)
 
-    def create_role(self, name: str, permissions: Collection[str]) -> Role:
+    def create_role(
+        self, name: str, permissions: Collection[str], requires_two_step: bool = False
+    ) -> Role:
         self.require(ACCESS_MANAGE)
-        return self._save_new_role(Role(name=name, permissions=sorted(set(permissions))))
+        role = Role(
+            name=name, permissions=sorted(set(permissions)), requires_two_step=requires_two_step
+        )
+        return self._save_new_role(role)
 
     def clone_role(self, role_id: int, name: str) -> Role:
         """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
         self.require(ACCESS_MANAGE)
         source = _find(Role.objects.all(), role_id, NotFoundError)
-        return self._save_new_role(Role(name=name, permissions=list(source.permissions)))
+        clone = Role(
+            name=name,
+            permissions=list(source.permissions),
+            requires_two_step=source.requires_two_step,
+        )
+        return self._save_new_role(clone)
 
-    def update_role(self, role_id: int, name: str, permissions: Collection[str]) -> Role:
-        """Rename a Role and replace its Permissions. A preset Role is refused."""
+    def update_role(
+        self,
+        role_id: int,
+        name: str,
+        permissions: Collection[str],
+        *,
+        requires_two_step: bool,
+    ) -> Role:
+        """Replace a Role's name, Permissions, and two-step requirement. A preset is refused."""
         self.require(ACCESS_MANAGE)
         with audited_transaction(self._audit_actor):
             role = _find(Role.objects.select_for_update(), role_id, NotFoundError)
@@ -185,6 +216,7 @@ class Crm:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
             role.permissions = sorted(set(permissions))
+            role.requires_two_step = requires_two_step
             role.full_clean()
             role.save()
         return role
@@ -226,6 +258,43 @@ class Crm:
         """Return the active users an Admin can add to a Group."""
         self.require(ACCESS_MANAGE)
         return list(User.objects.filter(is_active=True).order_by("username"))
+
+    def list_invitations(self) -> list[Invitation]:
+        """Return the invitations nobody has accepted yet, expired ones included."""
+        self.require(ACCESS_MANAGE)
+        return list(Invitation.objects.filter(accepted_at__isnull=True).order_by("email"))
+
+    def invite(self, email: str, link_for: Callable[[str], str]) -> Invitation:
+        """Invite an email address to create a local account, and send the invitation email.
+
+        Inviting an address again replaces its link. `link_for` turns the link's secret token
+        into the full URL the email shows. If the email can't be sent, nothing is saved.
+        """
+        self.require(ACCESS_MANAGE)
+        email = email.strip().lower()
+        _refuse_address_unfit_for_account(email)
+        token, token_hash = new_token()
+        with audited_transaction(self._audit_actor):
+            invitation = Invitation.objects.select_for_update().filter(
+                email=email
+            ).first() or Invitation(email=email)
+            invitation.token_hash = token_hash
+            invitation.invited_at = timezone.now()
+            invitation.accepted_at = None
+            invitation.full_clean()
+            invitation.save()
+            send_invitation_email(email, link_for(token))
+        return invitation
+
+
+def _refuse_address_unfit_for_account(email: str) -> None:
+    """Refuse an address that has an account, or that is too long to become a username."""
+    username_length = User._meta.get_field("username").max_length
+    if len(email) > username_length:
+        message = f"This address is too long. It must be {username_length} characters or fewer."
+        raise ValidationError({"email": message})
+    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+        raise ValidationError({"email": "This address already has an account."})
 
 
 def _find[Record: Contact | Role | Group](

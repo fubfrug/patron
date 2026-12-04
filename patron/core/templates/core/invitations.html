@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Invitations · Patron{% endblock %}
+{% block content %}
+  <h1>Invitations</h1>
+  <p>Invite someone by email to create a local account. The link works once and expires after a week.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Send invitation</button></p>
+  </form>
+  <h2>Not yet accepted</h2>
+  <ul>
+    {% for invitation in invitations %}
+      <li>{{ invitation.email }}, invited {{ invitation.invited_at|date:"Y-m-d" }}</li>
+    {% empty %}
+      <li>None.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

@@ -1,4 +1,4 @@
-"""Admin pages that manage Roles, Groups, and Group membership through `Crm` (ADR 0005).
+"""Admin pages that manage Roles, Groups, Group membership, and Invitations through `Crm`.
 
 Every page calls `Crm` before it shows anything, so an actor without `core:access.manage`
 gets the plain 403 page. `Crm` also checks lengths and unique names, so the forms don't.
@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from patron.core.crm import Crm
@@ -25,10 +26,15 @@ class RoleForm(forms.Form):
     permissions = forms.MultipleChoiceField(
         choices=PERMISSIONS.items(), widget=forms.CheckboxSelectMultiple, required=False
     )
+    requires_two_step = forms.BooleanField(label="Require two-step sign-in", required=False)
 
 
 class CloneRoleForm(forms.Form):
     name = forms.CharField(label="Name of the clone")
+
+
+class InvitationForm(forms.Form):
+    email = forms.EmailField()
 
 
 class GroupForm(forms.Form):
@@ -114,6 +120,21 @@ def group_page(request: HttpRequest, group_id: int) -> HttpResponse:
     return render(request, "core/group_form.html", {"form": form, "group": group})
 
 
+@login_required
+def invitations_page(request: HttpRequest) -> HttpResponse:
+    crm = Crm(request.user)
+    form = InvitationForm(request.POST or None)
+
+    def link_for(token: str) -> str:
+        return request.build_absolute_uri(reverse("accept_invitation", args=[token]))
+
+    invited = _save_or_add_errors(form, lambda data: crm.invite(data["email"], link_for))
+    if invited is not None:
+        return redirect("invitations")
+    context = {"form": form, "invitations": crm.list_invitations()}
+    return render(request, "core/invitations.html", context)
+
+
 def _save_or_add_errors[Saved](
     form: forms.Form, save: Callable[[dict[str, object]], Saved]
 ) -> Saved | None:
@@ -138,7 +159,11 @@ def _render_role(
 
 
 def _role_initial(role: Role) -> dict[str, object]:
-    return {"name": role.name, "permissions": role.permissions}
+    return {
+        "name": role.name,
+        "permissions": role.permissions,
+        "requires_two_step": role.requires_two_step,
+    }
 
 
 def _group_initial(group: Group) -> dict[str, object]:

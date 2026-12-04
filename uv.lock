@@ -44,6 +44,18 @@ wheels = [
 ]
 
 [[package]]
+name = "django-otp"
+version = "1.7.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6c/f0/ee8f799266aebb15766aa5036ceb4127dbb2c2cfb283bdb0547439f1e191/django_otp-1.7.6.tar.gz", hash = "sha256:58d13cdea0a79df8f920771d85edddcfd25edcf2bad7f4c49e60aafe35a9ba6d", size = 79706, upload-time = "2026-12-04T17:54:19.923Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/86/6e456a2a985ab8cf44a933c5affedc6c291494c5ce89ee09ac0328043560/django_otp-1.7.6-py3-none-any.whl", hash = "sha256:2a618765a6f3cae2afd697e94ec41037b479332eec2f3a3b7d89a5f1e3f6210c", size = 73696, upload-time = "2026-12-04T17:54:18.848Z" },
+]
+
+[[package]]
 name = "grimp"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -195,6 +207,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "django" },
+    { name = "django-otp" },
     { name = "gunicorn" },
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -210,6 +223,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "django", specifier = ">=5.2,<5.3" },
+    { name = "django-otp", specifier = ">=1.5" },
     { name = "gunicorn", specifier = ">=23" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
