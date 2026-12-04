@@ -14,6 +14,10 @@ An open-source CRM core with plugins. Donations is the first Feature plugin.
 
 Issues live in GitHub Issues on `fubfrug/patron` and are managed with the `gh` CLI. See [docs/agents/issue-tracker.md](./docs/agents/issue-tracker.md).
 
+### Phase workflow
+
+Building a ticket, orchestrating a phase, or hardening one follows [docs/agents/phase-workflow.md](./docs/agents/phase-workflow.md): one phase branch at a time, ticket branches off it, and a Codex review loop before every merge. Agents never merge into `main`.
+
 ### Triage labels
 
 The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See [docs/agents/triage-labels.md](./docs/agents/triage-labels.md).
