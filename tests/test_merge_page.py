@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from django.test import Client
 
-from patron.core.contact_merge import register_merge_handler
 from patron.core.crm import Crm
 from patron.core.models import Contact
+from patron.core.plugin_handlers import register_merge_handler
 
-pytestmark = pytest.mark.usefixtures("no_merge_handlers")
+pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
 
 @pytest.fixture

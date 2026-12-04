@@ -11,12 +11,6 @@ from django.test import Client
 from patron.core.crm import Crm
 
 
-@pytest.fixture
-def admin_client(client: Client, admin_user: User) -> Client:
-    client.force_login(admin_user)
-    return client
-
-
 def test_an_admin_adds_a_custom_field(admin_client: Client, crm: Crm) -> None:
     added = admin_client.post("/setup/fields/", {"name": "precinct", "label": "Precinct"})
     fields_page = admin_client.get("/setup/fields/").text

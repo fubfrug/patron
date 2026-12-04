@@ -2,17 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
 from patron.core.crm import Crm
-
-
-@pytest.fixture
-def admin_client(client: Client, admin_user: User) -> Client:
-    client.force_login(admin_user)
-    return client
 
 
 def test_a_denied_page_says_which_permission_is_missing(client: Client, db: None) -> None:

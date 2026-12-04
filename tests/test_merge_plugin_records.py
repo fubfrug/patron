@@ -34,7 +34,7 @@ def test_the_kept_contact_gets_the_absorbed_contacts_plugin_records(crm: Crm) ->
 
 
 def test_a_plugin_record_no_handler_moves_makes_the_merge_fail(
-    crm: Crm, no_merge_handlers: None
+    crm: Crm, no_plugin_handlers: None
 ) -> None:
     kept = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
     absorbed = crm.create_contact({"kind": "person", "name": "María Ortega"})

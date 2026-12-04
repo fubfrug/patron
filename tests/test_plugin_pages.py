@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
-import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import Client
@@ -14,12 +13,6 @@ from pytest_django.fixtures import Settings
 from patron.core.crm import Crm
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
-
-
-@pytest.fixture
-def admin_client(client: Client, admin_user: User) -> Client:
-    client.force_login(admin_user)
-    return client
 
 
 def test_staff_without_plugin_manage_cannot_open_the_plugin_pages(

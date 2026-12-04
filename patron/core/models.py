@@ -144,6 +144,37 @@ class ContactMerge(models.Model):
         db_table = "contact_merges"
 
 
+class ContactErasure(models.Model):
+    """The record an erasure leaves: what was erased from one Contact. Its audit row says when.
+
+    It holds field names, counts, and column names, never the erased content. Inserting it
+    makes the database blank the columns `audit_redactions` names in the earlier audit rows of
+    the Contact and of each Contact it absorbed (migration 0023).
+    """
+
+    contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+    erased_fields = ArrayField(
+        models.CharField(max_length=100),
+        help_text="The Contact fields, core and custom, that held a value.",
+    )
+    notes_erased = models.PositiveIntegerField(help_text="Standard notes only.")
+    sensitive_notes_erased = models.PositiveIntegerField()
+    tags_erased = models.PositiveIntegerField()
+    relationships_erased = models.PositiveIntegerField()
+    plugins = ArrayField(
+        models.CharField(max_length=100), help_text="The plugins whose erase handler ran."
+    )
+    audit_redactions = models.JSONField(
+        help_text=(
+            'Each audited table\'s redaction, as {"columns": [...], "contact_columns": [...]}. '
+            "`contact_columns` name the change keys that also tie a row to the Contact."
+        )
+    )
+
+    class Meta:
+        db_table = "contact_erasures"
+
+
 class SuggestedMatch(models.Model):
     """A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
 

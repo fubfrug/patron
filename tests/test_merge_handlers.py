@@ -5,18 +5,14 @@ from __future__ import annotations
 import pytest
 from pytest_django.fixtures import Settings
 
-from patron.core.contact_merge import MergeFailedError, register_merge_handler
+from patron.core.contact_merge import MergeFailedError
 from patron.core.crm import Crm
 from patron.core.models import AuditEntry
 from patron.core.plugin_discovery import DiscoveredPlugin
+from patron.core.plugin_handlers import register_merge_handler
 from patron.core.plugin_manifest import parse_manifest
 
-pytestmark = pytest.mark.usefixtures("no_merge_handlers")
-
-
-@pytest.fixture
-def widgets_installed(admin_crm: Crm) -> None:
-    admin_crm.install_plugin("widgets", accept_full_access=True)
+pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
 
 def add_gizmos_requiring_widgets(settings: Settings, admin_crm: Crm) -> None:

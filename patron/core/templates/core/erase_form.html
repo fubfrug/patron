@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Erase {{ contact.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>Erase {{ contact.heading }}</h1>
+  <p>Erase this Contact only to honor a request to be forgotten. Patron removes the notes, tags, relationships, preferences, email, phone, and custom fields, and marks the Contact do not contact. It keeps the name and mailing address, which campaign finance reports need. Each plugin erases what it may and keeps what the law requires. The history keeps a record of what was erased and when, but not the erased details. An erasure cannot be undone.</p>
+  {% if error %}<ul class="errorlist nonfield"><li>{{ error }}</li></ul>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit">Erase {{ contact.heading }}</button>
+  </form>
+  <p><a href="{% url 'contact' contact.id %}">Back to {{ contact.heading }}</a></p>
+{% endblock %}
