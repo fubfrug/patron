@@ -18,7 +18,7 @@ from pytest_django.fixtures import Settings
 from patron.core.crm import Crm, NotFoundError, PermissionDeniedError
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
-from tests.widgets_plugin.models import Widget, WidgetLabel
+from tests.widgets_plugin.models import Widget, WidgetLabel, WidgetShelf
 from tests.widgets_plugin.widgets import add_widget, widget_names
 
 
@@ -201,7 +201,7 @@ def test_an_export_holds_the_plugins_data(admin_crm: Crm, member: User) -> None:
     exported = json.loads(admin_crm.export_plugin_data("widgets"))
 
     assert [(row["model"], row["fields"]) for row in exported] == [
-        ("widgets.widget", {"name": "Sprocket", "contact": None})
+        ("widgets.widget", {"name": "Sprocket", "shelf": None, "contact": None})
     ]
 
 
@@ -222,18 +222,22 @@ def test_removing_a_plugin_deletes_its_data_its_presets_and_its_permissions(
     assert widget_names(give_widget_editor(admin_crm, User.objects.create_user("new"))) == []
 
 
-def test_removing_a_plugin_deletes_rows_that_protect_a_link_to_a_later_declared_table(
+def test_removing_a_plugin_deletes_rows_whatever_their_links_protect_or_cascade(
     admin_crm: Crm,
 ) -> None:
+    """Labels protect widgets and their parent label, and a shelf cascades to its widgets."""
     install_widgets(admin_crm)
-    widget = Widget.objects.create(name="Sprocket")
-    WidgetLabel.objects.create(widget=widget, text="Fragile")
+    shelf = WidgetShelf.objects.create(name="Top")
+    widget = Widget.objects.create(name="Sprocket", shelf=shelf)
+    parent = WidgetLabel.objects.create(widget=widget, text="Fragile")
+    WidgetLabel.objects.create(widget=widget, parent=parent, text="Glass")
 
     admin_crm.remove_plugin("widgets", accept_data_loss=True)
 
     assert admin_crm.get_plugin("widgets").state == "not installed"
     assert not WidgetLabel.objects.exists()
     assert not Widget.objects.exists()
+    assert not WidgetShelf.objects.exists()
 
 
 def test_an_upgrade_that_adds_a_permission_to_a_cloned_preset_raises_a_notice(
