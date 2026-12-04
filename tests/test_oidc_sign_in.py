@@ -333,3 +333,17 @@ def test_a_person_with_two_step_sign_in_enters_a_code_after_the_provider(
     assert after_code.status_code == 302
     assert client.get("/").status_code == 200
     assert signed_in_user(client) == user
+
+
+def test_an_invited_person_in_a_mapped_group_keeps_access_after_leaving_it(
+    client: Client, provider: FakeOidcProvider, mapped_group: Group, admin_crm: Crm
+) -> None:
+    invite(admin_crm, "ana@example.org")
+    sign_in(client, provider, identity(directory_groups=frozenset({"staff"})))
+    client.logout()
+
+    response = sign_in(client, provider, identity(directory_groups=frozenset()))
+
+    assert response.status_code == 302
+    assert signed_in_user(client) is not None
+    assert admin_crm.list_invitations() == []

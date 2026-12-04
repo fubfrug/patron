@@ -98,9 +98,9 @@ def _existing_account(identity: ExternalIdentity) -> ExternalAccount | None:
 def _admit_new_account(identity: ExternalIdentity) -> ExternalAccount:
     """Create the user for a first sign-in, if a mapped group or an Invitation admits them."""
     email = normalized_email(identity.email)
-    invitation = None
-    if not _groups_mapping(identity.directory_groups).exists():
-        invitation = _open_invitation(identity, email)
+    invitation = _open_invitation(identity, email)
+    if invitation is None and not _groups_mapping(identity.directory_groups).exists():
+        raise SignInRefusedError(NOT_ADMITTED)
     try:
         refuse_address_unfit_for_account(email)
     except ValidationError as error:
@@ -117,10 +117,13 @@ def _admit_new_account(identity: ExternalIdentity) -> ExternalAccount:
         )
 
 
-def _open_invitation(identity: ExternalIdentity, email: str) -> Invitation:
-    """Return the open Invitation for a verified address, or refuse the sign-in."""
+def _open_invitation(identity: ExternalIdentity, email: str) -> Invitation | None:
+    """Return the open Invitation for the address, if the directory verified the address.
+
+    The sign-in uses up an Invitation even when a mapped group also admits the person, so
+    their access survives leaving the group, and the link can't make a second account.
+    """
+    if not identity.email_verified:
+        return None
     invitations = open_invitations(Invitation.objects.select_for_update())
-    invitation = invitations.filter(email=email).first()
-    if invitation is None or not identity.email_verified:
-        raise SignInRefusedError(NOT_ADMITTED)
-    return invitation
+    return invitations.filter(email=email).first()

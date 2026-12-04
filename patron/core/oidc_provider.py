@@ -110,16 +110,28 @@ class OidcProvider:
         return claims
 
     def _identity(self, claims: Mapping[str, object]) -> ExternalIdentity:
-        groups = claims.get(self.settings.groups_claim)
         verified = self.settings.issuer_verifies_email or claims.get("email_verified") is True
+        amr = claims.get("amr")
         return ExternalIdentity(
             issuer=self.settings.issuer,
             subject=str(claims["sub"]),
             email=str(claims.get(self.settings.email_claim, "")),
             email_verified=verified,
-            directory_groups=frozenset(str(name) for name in groups or ()),
-            mfa="mfa" in (claims.get("amr") or ()),
+            directory_groups=self._directory_groups(claims),
+            mfa=isinstance(amr, list) and "mfa" in amr,
         )
+
+    def _directory_groups(self, claims: Mapping[str, object]) -> frozenset[str]:
+        """Read the groups claim, which must be a list of names. Anything else is refused.
+
+        Reading a string or an object as a list would invent group names, and a made-up name
+        could match a mapped Group.
+        """
+        groups = claims.get(self.settings.groups_claim, [])
+        if not isinstance(groups, list) or not all(isinstance(name, str) for name in groups):
+            logger.warning(f"Refused a malformed {self.settings.groups_claim} claim.")
+            raise SignInRefusedError(BAD_TOKEN)
+        return frozenset(groups)
 
 
 def _fetch_json(url: str, form: Mapping[str, str] | None = None) -> Mapping[str, object]:

@@ -241,3 +241,22 @@ def test_the_mfa_requirement_is_a_setting() -> None:
 
 def test_the_client_secret_stays_out_of_the_settings_repr() -> None:
     assert "client-secret" not in repr(generic_settings())
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [pytest.param("staff", id="a string"), pytest.param({"staff": 1}, id="an object")],
+)
+def test_a_groups_claim_that_is_not_a_list_is_refused(groups: object) -> None:
+    with pytest.raises(SignInRefusedError):
+        identity_for(id_token(groups=groups))
+
+
+def test_a_groups_claim_with_a_non_string_name_is_refused() -> None:
+    with pytest.raises(SignInRefusedError):
+        identity_for(id_token(groups=["staff", 7]))
+
+
+@pytest.mark.parametrize("amr", ["no_mfa", "mfa", {"mfa": True}, [["mfa"]]])
+def test_only_an_amr_list_that_holds_mfa_counts_as_mfa(amr: object) -> None:
+    assert not identity_for(id_token(amr=amr)).mfa
