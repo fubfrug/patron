@@ -18,6 +18,7 @@ name = "widgets"                 # also the entry point name and the Permission 
 kind = "feature"                 # "feature" or "integration"
 contract_versions = [1]          # the Plugin contract versions the plugin works with
 requires = []                    # plugins that must be installed and enabled first
+requested_permissions = ["core:contact.read"]   # what the plugin needs an Admin to approve
 webhook_inbox = false            # whether the core keeps a Webhook inbox for the plugin
 retention_notice = "Keep widget records for two years after the last change."
 
@@ -40,7 +41,8 @@ secret = false                   # an Admin can write a secret setting but never
 | `requires` | No | A list of plugin names. A plugin cannot require itself. |
 | `webhook_inbox` | No | `true` or `false`. The default is `false`. |
 | `retention_notice` | No | Text that Patron shows the Admin before it deletes the plugin's data. |
-| `permissions` | No | Each name is `<name>:resource.action`, with a description. |
+| `permissions` | No | The Permissions the plugin defines. Each name is `<name>:resource.action`, with a description. |
+| `requested_permissions` | No | Permissions the plugin needs: core Permissions, its own, or those of a plugin in `requires`. |
 | `settings` | No | Each setting has a `description` and an optional `secret` flag. |
 | `preset_roles` | No | Each preset Role lists Permissions from this manifest or the core. |
 

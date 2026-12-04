@@ -51,7 +51,7 @@ The versioned set of extension points a plugin may use: its own tables, Contact 
 _Avoid_: Plugin API, hooks
 
 **Plugin manifest**:
-The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
+The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, the Permissions it defines and the ones it requests, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
 _Avoid_: Plugin config, descriptor
 
 **Command**:

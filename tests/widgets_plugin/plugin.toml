@@ -3,6 +3,8 @@ name = "widgets"
 kind = "feature"
 contract_versions = [1]
 requires = []
+# Permissions the plugin needs from the core or a required plugin. An Admin approves them.
+requested_permissions = ["core:contact.read"]
 webhook_inbox = false
 retention_notice = "Keep widget records for two years after the last change."
 

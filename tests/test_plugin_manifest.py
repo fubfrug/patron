@@ -33,6 +33,7 @@ def test_the_widgets_manifest_declares_everything_a_plugin_can_declare() -> None
     assert manifest.settings["greeting"].description.startswith("The text shown")
     assert manifest.settings["greeting"].secret is False
     assert manifest.preset_roles["Widget reader"] == ("widgets:widget.read",)
+    assert manifest.requested_permissions == ("core:contact.read",)
 
 
 def test_a_minimal_manifest_gets_empty_defaults() -> None:
@@ -44,6 +45,7 @@ def test_a_minimal_manifest_gets_empty_defaults() -> None:
     assert manifest.preset_roles == {}
     assert manifest.webhook_inbox is False
     assert manifest.retention_notice == ""
+    assert manifest.requested_permissions == ()
 
 
 @pytest.mark.parametrize(
@@ -71,6 +73,11 @@ def test_a_minimal_manifest_gets_empty_defaults() -> None:
         (MINIMAL + '[settings.greeting]\ndescription = "x"\nlength = 4', "unknown key length"),
         (MINIMAL + '[preset_roles]\n"Reader" = "widgets:widget.read"', "must be a list"),
         (MINIMAL + '[preset_roles]\n"Reader" = ["widgets:widget.read"]', "not a core Permission"),
+        (MINIMAL + 'requested_permissions = "core:contact.read"', "must be a list"),
+        (MINIMAL + 'requested_permissions = ["contact.read"]', "plugin:resource.action"),
+        (MINIMAL + 'requested_permissions = ["core:everything.do"]', "no core Permission"),
+        (MINIMAL + 'requested_permissions = ["widgets:widget.read"]', "does not declare it"),
+        (MINIMAL + 'requested_permissions = ["donations:gift.read"]', "does not require"),
     ],
 )
 def test_an_invalid_manifest_is_refused_with_a_clear_message(text: str, problem: str) -> None:
@@ -92,3 +99,14 @@ def test_a_preset_role_may_hold_core_permissions_and_the_plugins_own() -> None:
     )
 
     assert manifest.preset_roles["Reader"] == ("widgets:widget.read", "core:contact.read")
+
+
+def test_a_plugin_requests_core_permissions_and_those_of_plugins_it_requires() -> None:
+    manifest = parse_manifest(
+        'name = "syncer"\nkind = "integration"\ncontract_versions = [1]\n'
+        'requires = ["donations"]\n'
+        'requested_permissions = ["core:contact.read", "donations:gift.read"]'
+    )
+
+    assert manifest.requested_permissions == ("core:contact.read", "donations:gift.read")
+    assert manifest.permissions == {}

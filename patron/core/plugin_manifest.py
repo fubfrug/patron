@@ -28,6 +28,7 @@ KNOWN_KEYS = frozenset(
         "kind",
         "contract_versions",
         "requires",
+        "requested_permissions",
         "permissions",
         "settings",
         "webhook_inbox",
@@ -67,6 +68,9 @@ class PluginManifest:
     webhook_inbox: bool
     retention_notice: str
     preset_roles: Mapping[str, tuple[str, ...]]
+    # Permissions from the core or a required plugin that the plugin needs an Admin to approve.
+    # `permissions` holds the Permissions the plugin itself defines.
+    requested_permissions: tuple[str, ...] = ()
 
 
 def load_manifest(path: Path) -> PluginManifest:
@@ -102,6 +106,7 @@ def parse_manifest(text: str) -> PluginManifest:
         preset_roles={
             role: tuple(permissions) for role, permissions in data.get("preset_roles", {}).items()
         },
+        requested_permissions=tuple(data.get("requested_permissions", [])),
     )
 
 
@@ -120,6 +125,7 @@ def _problems(data: dict[str, object]) -> Iterator[str]:
     yield from _permission_problems(data.get("permissions", {}), data.get("name"))
     yield from _settings_problems(data.get("settings", {}))
     yield from _preset_role_problems(data.get("preset_roles", {}), data.get("permissions", {}))
+    yield from _requested_permission_problems(data)
 
 
 def _unknown_keys(table: Mapping[str, object], known: frozenset[str], where: str) -> Iterator[str]:
@@ -203,3 +209,35 @@ def _is_list_of(value: object, item_type: type) -> bool:
     if not isinstance(value, list):
         return False
     return all(isinstance(item, item_type) and not isinstance(item, bool) for item in value)
+
+
+def _requested_permission_problems(data: Mapping[str, object]) -> Iterator[str]:
+    """A plugin may request a core Permission, its own, or one of a plugin it requires."""
+    requested = data.get("requested_permissions", [])
+    if not _is_list_of(requested, str):
+        yield "requested_permissions must be a list of Permission names"
+        return
+    for permission in requested:
+        yield from _requested_permission_problem(permission, data)
+
+
+def _requested_permission_problem(permission: str, data: Mapping[str, object]) -> Iterator[str]:
+    match = PERMISSION_NAME.fullmatch(permission)
+    owner = match["plugin"] if match else None
+    name = data.get("name")
+    if match is None:
+        yield f"the requested Permission {permission} must be named plugin:resource.action"
+    elif owner == CORE_PLUGIN and permission not in CORE_PERMISSIONS:
+        yield f"the requested Permission {permission} matches no core Permission"
+    elif owner == name and permission not in _table(data.get("permissions")):
+        yield f"the requested Permission {permission} is this plugin's, but it does not declare it"
+    elif owner not in {CORE_PLUGIN, name, *_listed(data.get("requires"))}:
+        yield f"the requested Permission {permission} belongs to a plugin this one does not require"
+
+
+def _table(value: object) -> dict[str, object]:
+    return value if isinstance(value, dict) else {}
+
+
+def _listed(value: object) -> list[object]:
+    return value if isinstance(value, list) else []
