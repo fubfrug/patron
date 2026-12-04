@@ -9,6 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from patron.core.environment_values import environment_flag, required_value
+
+FEATURE = "OIDC sign-in"
+
 # The values of PATRON_OIDC_PROVIDER. "generic" is any provider named by PATRON_OIDC_ISSUER.
 PRESETS = ("google", "microsoft", "generic")
 
@@ -45,15 +49,15 @@ def provider_settings(environment: Mapping[str, str]) -> OidcSettings | None:
     if preset not in PRESETS:
         raise ValueError(f"PATRON_OIDC_PROVIDER must be one of {', '.join(PRESETS)}, not {preset}.")
     client = {
-        "client_id": _required(environment, "PATRON_OIDC_CLIENT_ID"),
+        "client_id": required_value(environment, "PATRON_OIDC_CLIENT_ID", FEATURE),
         "client_secret": environment.get("PATRON_OIDC_CLIENT_SECRET", ""),
         "groups_claim": environment.get("PATRON_OIDC_GROUPS_CLAIM", "groups"),
-        "require_mfa": environment.get("PATRON_OIDC_REQUIRE_MFA", "false").lower() == "true",
+        "require_mfa": environment_flag(environment, "PATRON_OIDC_REQUIRE_MFA"),
     }
     if preset == "google":
         return OidcSettings(name="Google", issuer="https://accounts.google.com", **client)
     if preset == "microsoft":
-        tenant = _required(environment, "PATRON_OIDC_TENANT")
+        tenant = required_value(environment, "PATRON_OIDC_TENANT", FEATURE)
         issuer = f"https://login.microsoftonline.com/{tenant}/v2.0"
         return OidcSettings(
             name="Microsoft",
@@ -62,13 +66,6 @@ def provider_settings(environment: Mapping[str, str]) -> OidcSettings | None:
             issuer_verifies_email=True,
             **client,
         )
-    issuer = _required(environment, "PATRON_OIDC_ISSUER").rstrip("/")
+    issuer = required_value(environment, "PATRON_OIDC_ISSUER", FEATURE).rstrip("/")
     name = environment.get("PATRON_OIDC_NAME", "your organization")
     return OidcSettings(name=name, issuer=issuer, **client)
-
-
-def _required(environment: Mapping[str, str], name: str) -> str:
-    value = environment.get(name, "").strip()
-    if not value:
-        raise ValueError(f"OIDC sign-in needs {name}.")
-    return value

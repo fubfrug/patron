@@ -9,6 +9,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from patron.core.environment_values import environment_flag, required_value
+
+FEATURE = "LDAP sign-in"
 TLS_SCHEME = "ldaps://"
 DEFAULT_USER_FILTER = "(uid={username})"
 DEFAULT_EMAIL_ATTRIBUTE = "mail"
@@ -50,7 +53,7 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
     url = environment.get("PATRON_LDAP_URL", "").strip()
     if not url:
         return None
-    start_tls = environment.get("PATRON_LDAP_START_TLS", "false").lower() == "true"
+    start_tls = environment_flag(environment, "PATRON_LDAP_START_TLS")
     if not url.startswith(("ldap://", TLS_SCHEME)):
         raise ValueError("PATRON_LDAP_URL must start with ldap:// or ldaps://.")
     if not url.startswith(TLS_SCHEME) and not start_tls:
@@ -61,9 +64,9 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
     return LdapSettings(
         name=environment.get("PATRON_LDAP_NAME", "your directory"),
         url=url,
-        bind_dn=_required(environment, "PATRON_LDAP_BIND_DN"),
+        bind_dn=required_value(environment, "PATRON_LDAP_BIND_DN", FEATURE),
         bind_password=_required_password(environment, "PATRON_LDAP_BIND_PASSWORD"),
-        user_search_base=_required(environment, "PATRON_LDAP_USER_SEARCH_BASE"),
+        user_search_base=required_value(environment, "PATRON_LDAP_USER_SEARCH_BASE", FEATURE),
         user_filter=user_filter,
         email_attribute=environment.get("PATRON_LDAP_EMAIL_ATTRIBUTE", DEFAULT_EMAIL_ATTRIBUTE),
         groups_attribute=environment.get("PATRON_LDAP_GROUPS_ATTRIBUTE", DEFAULT_GROUPS_ATTRIBUTE),
@@ -71,16 +74,9 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
     )
 
 
-def _required(environment: Mapping[str, str], name: str) -> str:
-    value = environment.get(name, "").strip()
-    if not value:
-        raise ValueError(f"LDAP sign-in needs {name}.")
-    return value
-
-
 def _required_password(environment: Mapping[str, str], name: str) -> str:
     """Return the password exactly as set. Spaces at either end can be part of a password."""
     value = environment.get(name, "")
     if not value.strip():
-        raise ValueError(f"LDAP sign-in needs {name}.")
+        raise ValueError(f"{FEATURE} needs {name}.")
     return value

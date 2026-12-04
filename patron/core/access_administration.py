@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db.models import Count
 from django.utils import timezone
 
 from patron.core.audit_actor import audited_transaction
@@ -95,7 +96,8 @@ class AccessAdministration:
 
     def list_groups(self) -> list[Group]:
         self.require(ACCESS_MANAGE)
-        return list(Group.objects.order_by("name").prefetch_related("roles", "members"))
+        groups = Group.objects.annotate(member_count=Count("members")).order_by("name")
+        return list(groups.prefetch_related("roles"))
 
     def get_group(self, group_id: int) -> Group:
         self.require(ACCESS_MANAGE)

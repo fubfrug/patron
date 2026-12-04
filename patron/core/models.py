@@ -68,6 +68,11 @@ class Contact(models.Model):
         return self.name
 
 
+def tag_name_key() -> Lower:
+    """The value two tag names share when they are the same tag, whatever their letter case."""
+    return Lower("name")
+
+
 class Tag(models.Model):
     """A label staff put on a Contact to group it, such as "Precinct chair".
 
@@ -80,7 +85,9 @@ class Tag(models.Model):
     class Meta:
         db_table = "contact_tags"
         constraints = [
-            models.UniqueConstraint("contact", Lower("name"), name="uniq_contact_tags_contact_name")
+            models.UniqueConstraint(
+                "contact", tag_name_key(), name="uniq_contact_tags_contact_name"
+            )
         ]
 
     def __str__(self) -> str:

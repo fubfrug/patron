@@ -8,7 +8,7 @@
       <li>
         <a href="{% url 'group' group.id %}">{{ group.name }}</a>:
         {{ group.roles.all|join:", "|default:"no Roles" }};
-        {{ group.members.all|length }} member{{ group.members.all|length|pluralize }}{% if group.directory_groups %};
+        {{ group.member_count }} member{{ group.member_count|pluralize }}{% if group.directory_groups %};
         managed by the directory groups {{ group.directory_groups|join:", " }}{% endif %}
       </li>
     {% endfor %}

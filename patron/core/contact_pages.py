@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from django import forms
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -75,13 +74,8 @@ def search_page(request: HttpRequest) -> HttpResponse:
 def new_contact_page(request: HttpRequest) -> HttpResponse:
     crm = Crm(request.user)
     form = contact_form_class(crm)(request.POST or None)
-    if not form.is_valid():
-        return render(request, "core/contact_form.html", {"form": form})
-    try:
-        contact = crm.create_contact(form.cleaned_data)
-    except ValidationError as error:
-        # A required field the user may not write, such as a Sensitive name, has no input.
-        form.add_error(None, error.messages)
+    contact = save_or_add_errors(form, crm.create_contact)
+    if contact is None:
         return render(request, "core/contact_form.html", {"form": form})
     return redirect("contact", contact_id=contact.id)
 
@@ -111,10 +105,14 @@ def edit_contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     crm = Crm(request.user)
     contact = crm.get_contact(contact_id)
     form = contact_form_class(crm)(request.POST or None, initial=dict(contact.fields))
-    if not form.is_valid():
+    saved = save_or_add_errors(
+        form,
+        lambda data: crm.update_contact(
+            contact_id, {name: data[name] for name in form.changed_data}
+        ),
+    )
+    if saved is None:
         return render(request, "core/contact_form.html", {"form": form, "contact": contact})
-    changes = {name: form.cleaned_data[name] for name in form.changed_data}
-    crm.update_contact(contact_id, changes)
     return redirect("contact", contact_id=contact_id)
 
 

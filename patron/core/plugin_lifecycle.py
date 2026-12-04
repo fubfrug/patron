@@ -172,8 +172,7 @@ def _status(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> PluginStat
 
 
 def _restart_needed(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> bool:
-    is_feature = plugin.accepted and plugin.manifest.kind == "feature"
-    return is_feature and row is not None and not apps.is_installed(plugin.module)
+    return plugin.is_feature and row is not None and not apps.is_installed(plugin.module)
 
 
 def _missing_status(row: InstalledPlugin) -> PluginStatus:
