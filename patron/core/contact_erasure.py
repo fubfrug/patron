@@ -7,7 +7,7 @@ plugin's, through the erase handler the plugin registered in `plugin_handlers`.
 The core keeps the Contact's kind, name, and mailing address, because a campaign finance
 report names each Donor with a full name and address. It erases everything else it holds.
 It then leaves a `ContactErasure` record, whose insert makes the database blank the erased
-values in the earlier audit rows (migration 0020).
+values in the earlier audit rows (migration 0021).
 """
 
 from __future__ import annotations

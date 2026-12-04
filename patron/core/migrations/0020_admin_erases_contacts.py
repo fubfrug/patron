@@ -27,6 +27,6 @@ def revoke(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0018_contact_merges")]
+    dependencies = [("core", "0019_external_account_requires_two_step")]
 
     operations = [migrations.RunPython(grant, reverse_code=revoke)]

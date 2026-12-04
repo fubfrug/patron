@@ -153,7 +153,7 @@ $$;
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0019_admin_erases_contacts"),
+        ("core", "0020_admin_erases_contacts"),
     ]
 
     operations = [

@@ -139,7 +139,7 @@ class ContactErasure(models.Model):
 
     It holds field names, counts, and column names, never the erased content. Inserting it
     makes the database blank the columns `audit_redactions` names in the earlier audit rows of
-    the Contact and of each Contact it absorbed (migration 0020).
+    the Contact and of each Contact it absorbed (migration 0021).
     """
 
     contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
