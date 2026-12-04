@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Patron{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem; }
+    label { display: block; margin-top: 0.75rem; font-weight: 600; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 0.4rem; font: inherit; }
+    input[type=checkbox] { width: auto; }
+    dt { font-weight: 600; margin-top: 0.5rem; }
+    dd { margin-left: 0; }
+    .warning { background: #fde2e1; color: #7a1712; padding: 0.5rem; font-weight: 700; }
+    .errorlist { color: #a3140d; }
+  </style>
+</head>
+<body>
+  <nav><a href="/">Patron</a></nav>
+  {% block content %}{% endblock %}
+</body>
+</html>
