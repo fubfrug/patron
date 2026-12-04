@@ -28,7 +28,7 @@ DROP TRIGGER relationships_audit ON relationships;
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0011_contact_tags"),
+        ("core", "0013_contact_tags"),
     ]
 
     operations = [

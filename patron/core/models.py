@@ -168,13 +168,15 @@ class Role(models.Model):
     """A named set of Permissions. A preset Role is a read-only template that Admins clone."""
 
     name = models.CharField(max_length=100, unique=True)
-    permissions = ArrayField(
-        models.CharField(max_length=100),
-        default=list,
-        blank=True,
-        validators=[refuse_unknown_permissions],
-    )
+    permissions = ArrayField(models.CharField(max_length=100), default=list, blank=True)
     is_preset = models.BooleanField(default=False)
+    plugin = models.CharField(
+        max_length=100, blank=True, help_text="The plugin that ships this preset, if any."
+    )
+    # Upgrade notices follow this link from a preset to the Admin's clones of it.
+    cloned_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="clones"
+    )
     requires_two_step = models.BooleanField(
         default=False,
         help_text="Users who hold this Role must set up two-step sign-in before they continue.",
@@ -182,6 +184,18 @@ class Role(models.Model):
 
     class Meta:
         db_table = "roles"
+
+    def clean(self) -> None:
+        """Store the Permissions sorted and once each, and refuse one not in the catalogue.
+
+        The catalogue includes installed plugins' Permissions, so it is read from the database
+        here, when the Role is cleaned.
+        """
+        # A top-level import would be circular: the registry reads `InstalledPlugin`.
+        from patron.core.plugin_registry import permission_catalogue
+
+        self.permissions = sorted(set(self.permissions))
+        refuse_unknown_permissions(self.permissions, permission_catalogue())
 
     def __str__(self) -> str:
         return self.name
@@ -202,6 +216,36 @@ class Group(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class InstalledPlugin(models.Model):
+    """A plugin an Admin installed. A disabled plugin keeps its data but grants nothing.
+
+    A plugin with no row here is not installed, even when its package is present.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "installed_plugins"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Notice(models.Model):
+    """Something an Admin should review, such as a preset Role that gained a Permission."""
+
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    dismissed = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "notices"
+
+    def __str__(self) -> str:
+        return self.message
 
 
 class Invitation(models.Model):

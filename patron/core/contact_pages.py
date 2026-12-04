@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
-from patron.core.form_saving import save_or_add_errors
+from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.models import Contact, Tag
 
 

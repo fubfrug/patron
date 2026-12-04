@@ -1,4 +1,4 @@
-"""Save a page's form through `Crm`, and show a refusal from `Crm` on that form."""
+"""Show a refusal from `Crm` on the form that asked for the change."""
 
 from __future__ import annotations
 
