@@ -14,6 +14,7 @@ from patron.core.models import Role
 READ = "core:contact.read"
 WRITE = "core:contact.write"
 MANAGE = "core:access.manage"
+READ_SENSITIVE = "core:contact.read_sensitive"
 PLUGINS = "core:plugin.manage"
 
 
@@ -51,7 +52,7 @@ def test_a_member_gets_the_permissions_of_their_groups_roles(
     member_crm = Crm(member)
 
     assert member_crm.permissions() == {READ}
-    assert member_crm.get_contact(contact.id).name == "Bob Smith"
+    assert member_crm.get_contact(contact.id).fields["name"] == "Bob Smith"
     with pytest.raises(PermissionDeniedError, match=WRITE):
         member_crm.update_contact(contact.id, {"name": "Robert Smith"})
 
@@ -95,7 +96,7 @@ def test_removing_a_permission_from_a_role_takes_it_from_every_member(
     editor = admin_crm.create_role("Editor", [READ, WRITE])
     admin_crm.create_group("Editors", role_ids=[editor.id], member_ids=[member.id])
 
-    admin_crm.update_role(editor.id, name="Editor", permissions=[READ])
+    admin_crm.update_role(editor.id, name="Editor", permissions=[READ], requires_two_step=False)
 
     assert Crm(member).permissions() == {READ}
 
@@ -104,36 +105,36 @@ def test_the_core_ships_read_only_preset_roles(admin_crm: Crm) -> None:
     presets = {role.name: role for role in admin_crm.list_roles() if role.is_preset}
 
     assert set(presets) == {"Admin", "Staff"}
-    assert set(presets["Admin"].permissions) == {READ, WRITE, MANAGE, PLUGINS}
-    assert set(presets["Staff"].permissions) == {READ, WRITE}
+    assert set(presets["Admin"].permissions) == {READ, WRITE, READ_SENSITIVE, MANAGE, PLUGINS}
+    assert set(presets["Staff"].permissions) == {READ, WRITE, READ_SENSITIVE}
 
 
 def test_a_preset_role_cannot_be_edited(admin_crm: Crm) -> None:
     staff = _role_named(admin_crm, "Staff")
 
     with pytest.raises(ValidationError, match="Preset Roles are read-only"):
-        admin_crm.update_role(staff.id, name="Staff", permissions=[READ])
+        admin_crm.update_role(staff.id, name="Staff", permissions=[READ], requires_two_step=False)
 
-    assert set(_role_named(admin_crm, "Staff").permissions) == {READ, WRITE}
+    assert set(_role_named(admin_crm, "Staff").permissions) == {READ, WRITE, READ_SENSITIVE}
 
 
 def test_an_admin_clones_a_preset_and_edits_the_clone(admin_crm: Crm, member: User) -> None:
     staff = _role_named(admin_crm, "Staff")
 
     clone = admin_crm.clone_role(staff.id, name="Front desk")
-    admin_crm.update_role(clone.id, name="Front desk", permissions=[READ])
+    admin_crm.update_role(clone.id, name="Front desk", permissions=[READ], requires_two_step=False)
     admin_crm.create_group("Front desk", role_ids=[clone.id], member_ids=[member.id])
 
     assert clone.is_preset is False
     assert set(_role_named(admin_crm, "Front desk").permissions) == {READ}
-    assert set(_role_named(admin_crm, "Staff").permissions) == {READ, WRITE}
+    assert set(_role_named(admin_crm, "Staff").permissions) == {READ, WRITE, READ_SENSITIVE}
     assert Crm(member).permissions() == {READ}
 
 
 def test_a_clone_starts_with_the_permissions_of_its_source(admin_crm: Crm) -> None:
     clone = admin_crm.clone_role(_role_named(admin_crm, "Admin").id, name="Deputy admin")
 
-    assert set(clone.permissions) == {READ, WRITE, MANAGE, PLUGINS}
+    assert set(clone.permissions) == {READ, WRITE, READ_SENSITIVE, MANAGE, PLUGINS}
 
 
 def test_a_role_with_an_unknown_permission_is_refused(admin_crm: Crm) -> None:
@@ -197,7 +198,9 @@ def test_without_access_manage_a_user_cannot_change_existing_roles_or_groups(
     staff_group = next(group for group in admin_crm.list_groups() if group.name == "Staff")
 
     with pytest.raises(PermissionDeniedError, match=MANAGE):
-        crm.update_role(editable.id, name="Editable", permissions=[READ, MANAGE])
+        crm.update_role(
+            editable.id, name="Editable", permissions=[READ, MANAGE], requires_two_step=False
+        )
     with pytest.raises(PermissionDeniedError, match=MANAGE):
         crm.update_group(
             staff_group.id, name="Staff", role_ids=[admin.id], member_ids=[staff_user.id]
@@ -210,4 +213,4 @@ def test_without_access_manage_a_user_cannot_change_existing_roles_or_groups(
 
     assert _role_named(admin_crm, "Editable").permissions == [READ]
     assert [role.name for role in admin_crm.get_group(staff_group.id).roles.all()] == ["Staff"]
-    assert crm.permissions() == {READ, WRITE}
+    assert crm.permissions() == {READ, WRITE, READ_SENSITIVE}

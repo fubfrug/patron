@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.utils import timezone
 
 from patron.core.permissions import refuse_unknown_permissions
 
@@ -49,6 +50,41 @@ class Contact(models.Model):
         return self.name
 
 
+class Note(models.Model):
+    """A dated note about a Contact, kept with its author.
+
+    `Crm` offers no way to change a note, so adding one never changes an older one. A
+    Sensitive note is left out for any reader without `core:contact.read_sensitive`.
+    """
+
+    contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    written_at = models.DateTimeField(default=timezone.now)
+    text = models.TextField()
+    is_sensitive = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "notes"
+        indexes = [
+            models.Index(fields=["contact", "-written_at"], name="idx_notes_contact_written")
+        ]
+
+
+class SensitiveField(models.Model):
+    """A Contact field an Admin has marked Sensitive. Every field without a row is Standard.
+
+    Reading or writing a Sensitive field needs `core:contact.read_sensitive`.
+    """
+
+    field_name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        db_table = "sensitive_fields"
+
+    def __str__(self) -> str:
+        return self.field_name
+
+
 class AuditEntry(models.Model):
     """One row of the audit trail, written only by the PostgreSQL audit trigger.
 
@@ -83,6 +119,10 @@ class Role(models.Model):
     # Upgrade notices follow this link from a preset to the Admin's clones of it.
     cloned_from = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="clones"
+    )
+    requires_two_step = models.BooleanField(
+        default=False,
+        help_text="Users who hold this Role must set up two-step sign-in before they continue.",
     )
 
     class Meta:
@@ -149,3 +189,22 @@ class Notice(models.Model):
 
     def __str__(self) -> str:
         return self.message
+
+
+class Invitation(models.Model):
+    """An Admin's invitation for one email address to create a local account.
+
+    The table keeps only a SHA-256 hash of the link's token, so a copy of the database can't
+    be used to accept an invitation. Inviting the same address again replaces the token.
+    """
+
+    email = models.EmailField(unique=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    invited_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "invitations"
+
+    def __str__(self) -> str:
+        return self.email

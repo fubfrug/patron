@@ -1,4 +1,5 @@
-"""Test settings: Patron's settings, the test-only `migration_writer` app, and the widgets plugin.
+"""Test settings: Patron's settings, the test-only `migration_writer` app, in-memory email, and
+the widgets plugin.
 
 The widgets plugin is a small third-party Feature plugin that the plugin lifecycle tests run
 against. It is discovered from an entry point, and loaded as if an Admin had installed it, so
@@ -23,3 +24,6 @@ INSTALLED_APPS = [
     *feature_plugin_apps(PATRON_PLUGINS, {"widgets"}),
     "tests.migration_writer",
 ]
+
+# Tests keep sent email in `django.core.mail.outbox` instead of sending it.
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

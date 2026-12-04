@@ -30,6 +30,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
+    "patron.core.two_step_middleware.TwoStepMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -89,6 +91,8 @@ CORE_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
     "patron.core",
 ]
 # A third-party Feature plugin's code loads only after an Admin installs it and accepts the
@@ -97,6 +101,28 @@ CORE_APPS = [
 INSTALLED_APPS = [*CORE_APPS, *feature_plugin_apps(PATRON_PLUGINS, _installed_plugin_names())]
 
 LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+# The name authenticator apps show beside a user's two-step sign-in codes.
+OTP_TOTP_ISSUER = "Patron"
+
+# Invitation emails go through Django's email backend. Development prints them to the console.
+EMAIL_BACKEND = os.environ.get(
+    "PATRON_EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("PATRON_EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("PATRON_EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.environ.get("PATRON_EMAIL_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("PATRON_EMAIL_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("PATRON_EMAIL_USE_TLS", "false").lower() == "true"
+DEFAULT_FROM_EMAIL = os.environ.get("PATRON_EMAIL_FROM", "patron@localhost")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

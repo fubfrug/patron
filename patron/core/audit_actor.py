@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from django.contrib.auth.models import User
 from django.db import connection, connections, transaction
 
 AUDIT_ACTOR_SETTING = "patron.audit_actor"
@@ -21,6 +22,11 @@ COMMAND_LINE_ACTOR = "system:command-line"
 
 # The named system actor that updates plugin preset Roles at startup, in `sync_plugins`.
 PLUGIN_SYNC_ACTOR = "system:plugin-sync"
+
+
+def user_actor(user: User) -> str:
+    """Return the audit actor that names a signed-in user, such as `user:42`."""
+    return f"user:{user.pk}"
 
 
 @contextmanager

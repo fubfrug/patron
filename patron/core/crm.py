@@ -7,19 +7,38 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.http import Http404
+from django.utils import timezone
 
 from patron.core import plugin_lifecycle
-from patron.core.audit_actor import audited_transaction
-from patron.core.models import AuditEntry, Contact, Group, Notice, Role
+from patron.core.audit_actor import audited_transaction, user_actor
+from patron.core.contact_record import (
+    ContactRecord,
+    NoteRecord,
+    contact_record,
+    hidden_field_names,
+    visible_history,
+)
+from patron.core.invitations import new_token, send_invitation_email
+from patron.core.models import (
+    AuditEntry,
+    Contact,
+    Group,
+    Invitation,
+    Note,
+    Notice,
+    Role,
+    SensitiveField,
+)
 from patron.core.permissions import (
     ACCESS_MANAGE,
     CONTACT_READ,
+    CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
     PLUGIN_MANAGE,
     PermissionDeniedError,
@@ -63,7 +82,7 @@ class Crm:
 
     def __init__(self, actor: User) -> None:
         self._actor = actor
-        self._audit_actor = f"user:{actor.pk}"
+        self._audit_actor = user_actor(actor)
 
     def permissions(self) -> frozenset[str]:
         """Return every Permission the actor holds through the Roles of their Groups.
@@ -81,40 +100,93 @@ class Crm:
             if permission_prefix(name) in prefixes
         )
 
+    def two_step_required(self) -> bool:
+        """Return whether a Role the actor holds requires two-step sign-in."""
+        return Role.objects.filter(groups__members=self._actor, requires_two_step=True).exists()
+
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""
         if permission not in self.permissions():
             raise PermissionDeniedError(permission)
 
-    def create_contact(self, fields: Mapping[str, object]) -> Contact:
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(fields)
+    def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+        self._require_writable(fields)
         contact = Contact(**fields)
         contact.full_clean()
         with audited_transaction(self._audit_actor):
             contact.save()
-        return contact
+        return self._record(contact)
 
-    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> Contact:
+    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> ContactRecord:
         """Change the given fields of one Contact and leave the rest as they are."""
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(changes)
+        self._require_writable(changes)
         with audited_transaction(self._audit_actor):
             contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
             for field_name, value in changes.items():
                 setattr(contact, field_name, value)
             contact.full_clean()
             contact.save(update_fields=list(changes))
-        return contact
+        return self._record(contact)
 
-    def get_contact(self, contact_id: int) -> Contact:
+    def get_contact(self, contact_id: int) -> ContactRecord:
         self.require(CONTACT_READ)
-        return _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        return self._record(_find(Contact.objects.all(), contact_id, ContactNotFoundError))
+
+    def writable_contact_fields(self) -> tuple[str, ...]:
+        """Return the Contact fields the actor may set, in the order the pages show them."""
+        self.require(CONTACT_WRITE)
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
+
+    def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
+        """Add a note to a Contact, written now by the actor. Older notes stay as they are.
+
+        A Sensitive note also needs `core:contact.read_sensitive`, which covers writing
+        Sensitive data as well as reading it.
+        """
+        self.require(CONTACT_WRITE)
+        if sensitive:
+            self.require(CONTACT_READ_SENSITIVE)
+        contact = _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        note = Note(contact=contact, author=self._actor, text=text, is_sensitive=sensitive)
+        note.full_clean()
+        with audited_transaction(self._audit_actor):
+            note.save()
+        return NoteRecord.from_note(note)
+
+    def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
+        """Mark a Contact field Sensitive, or Standard again."""
+        self.require(ACCESS_MANAGE)
+        if field_name not in EDITABLE_CONTACT_FIELDS:
+            raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
+        with audited_transaction(self._audit_actor):
+            if sensitive:
+                SensitiveField.objects.get_or_create(field_name=field_name)
+            else:
+                SensitiveField.objects.filter(field_name=field_name).delete()
+
+    def _require_writable(self, fields: Mapping[str, object]) -> None:
+        """Check that the actor may write these Contact fields, Sensitive ones included."""
+        self.require(CONTACT_WRITE)
+        _refuse_uneditable_fields(fields)
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        if not hidden.isdisjoint(fields):
+            raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
+
+    def can_read_sensitive(self) -> bool:
+        """Say whether the actor may read, and so also write, Sensitive fields and notes."""
+        return CONTACT_READ_SENSITIVE in self.permissions()
+
+    def _record(self, contact: Contact) -> ContactRecord:
+        return contact_record(
+            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
+        )
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
-        return list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
     def list_permissions(self) -> dict[str, str]:
         """Return every Permission a Role may hold, with its description."""
@@ -129,19 +201,34 @@ class Crm:
         self.require(ACCESS_MANAGE)
         return _find(Role.objects.all(), role_id, NotFoundError)
 
-    def create_role(self, name: str, permissions: Collection[str]) -> Role:
+    def create_role(
+        self, name: str, permissions: Collection[str], requires_two_step: bool = False
+    ) -> Role:
         self.require(ACCESS_MANAGE)
-        return self._save_new_role(Role(name=name, permissions=list(permissions)))
+        role = Role(name=name, permissions=list(permissions), requires_two_step=requires_two_step)
+        return self._save_new_role(role)
 
     def clone_role(self, role_id: int, name: str) -> Role:
         """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
         self.require(ACCESS_MANAGE)
         source = _find(Role.objects.all(), role_id, NotFoundError)
-        clone = Role(name=name, permissions=list(source.permissions), cloned_from=source)
+        clone = Role(
+            name=name,
+            permissions=list(source.permissions),
+            requires_two_step=source.requires_two_step,
+            cloned_from=source,
+        )
         return self._save_new_role(clone)
 
-    def update_role(self, role_id: int, name: str, permissions: Collection[str]) -> Role:
-        """Rename a Role and replace its Permissions. A preset Role is refused."""
+    def update_role(
+        self,
+        role_id: int,
+        name: str,
+        permissions: Collection[str],
+        *,
+        requires_two_step: bool,
+    ) -> Role:
+        """Replace a Role's name, Permissions, and two-step requirement. A preset is refused."""
         self.require(ACCESS_MANAGE)
         with audited_transaction(self._audit_actor):
             role = _find(Role.objects.select_for_update(), role_id, NotFoundError)
@@ -149,6 +236,7 @@ class Crm:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
             role.permissions = list(permissions)
+            role.requires_two_step = requires_two_step
             role.full_clean()
             role.save()
         return role
@@ -195,6 +283,33 @@ class Crm:
         """Return the notices no Admin has dismissed yet, newest first."""
         self.require(ACCESS_MANAGE)
         return list(Notice.objects.filter(dismissed=False).order_by("-created_at", "-id"))
+
+    def list_invitations(self) -> list[Invitation]:
+        """Return the invitations nobody has accepted yet, expired ones included."""
+        self.require(ACCESS_MANAGE)
+        return list(Invitation.objects.filter(accepted_at__isnull=True).order_by("email"))
+
+    def invite(self, email: str, link_for: Callable[[str], str]) -> Invitation:
+        """Invite an email address to create a local account, and send the invitation email.
+
+        Inviting an address again replaces its link. `link_for` turns the link's secret token
+        into the full URL the email shows. If the email can't be sent, nothing is saved.
+        """
+        self.require(ACCESS_MANAGE)
+        email = email.strip().lower()
+        _refuse_address_unfit_for_account(email)
+        token, token_hash = new_token()
+        with audited_transaction(self._audit_actor):
+            invitation = Invitation.objects.select_for_update().filter(
+                email=email
+            ).first() or Invitation(email=email)
+            invitation.token_hash = token_hash
+            invitation.invited_at = timezone.now()
+            invitation.accepted_at = None
+            invitation.full_clean()
+            invitation.save()
+            send_invitation_email(email, link_for(token))
+        return invitation
 
     def dismiss_notice(self, notice_id: int) -> None:
         self.require(ACCESS_MANAGE)
@@ -257,6 +372,16 @@ class Crm:
         with audited_transaction(self._audit_actor):
             plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
         return self.get_plugin(name)
+
+
+def _refuse_address_unfit_for_account(email: str) -> None:
+    """Refuse an address that has an account, or that is too long to become a username."""
+    username_length = User._meta.get_field("username").max_length
+    if len(email) > username_length:
+        message = f"This address is too long. It must be {username_length} characters or fewer."
+        raise ValidationError({"email": message})
+    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+        raise ValidationError({"email": "This address already has an account."})
 
 
 def _runnable_plugin(name: str) -> DiscoveredPlugin:

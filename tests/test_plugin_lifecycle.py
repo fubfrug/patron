@@ -76,7 +76,9 @@ def test_a_plugin_preset_role_is_read_only(admin_crm: Crm) -> None:
     reader = next(role for role in admin_crm.list_roles() if role.name == "Widget reader")
 
     with pytest.raises(ValidationError, match="read-only"):
-        admin_crm.update_role(reader.id, name="Widget reader", permissions=[])
+        admin_crm.update_role(
+            reader.id, name="Widget reader", permissions=[], requires_two_step=False
+        )
 
 
 def test_a_first_party_feature_plugin_installs_with_no_warning(

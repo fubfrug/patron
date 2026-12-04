@@ -35,7 +35,7 @@ def detach_triggers(table: str) -> str:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0006_preset_roles"),
+        ("core", "0010_invitations_and_two_step_roles"),
     ]
 
     operations = [

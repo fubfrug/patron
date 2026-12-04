@@ -26,6 +26,6 @@ def revoke(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0007_plugins_and_notices")]
+    dependencies = [("core", "0011_plugins_and_notices")]
 
     operations = [migrations.RunPython(grant, reverse_code=revoke)]

@@ -49,6 +49,22 @@ Users get Permissions only through Groups. A new database has one Group, Admins,
 2. Run `docker compose exec app python manage.py add_group_member Admins <username>`.
 3. Sign in and open <http://localhost:8000/access/roles/>. The page lists the preset Roles.
 
+### Invite people and send email
+
+An Admin invites people at <http://localhost:8000/access/invitations/>. Only an invited address can create a local account. Each user can turn on two-step sign-in at <http://localhost:8000/accounts/two-step/>, and an Admin can require it for a Role on the Role's page.
+
+In the development stack, invitation emails print to the app's log instead of going out. On a server, set these variables so Patron sends email through your SMTP server:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PATRON_EMAIL_BACKEND` | The Django email backend | `django.core.mail.backends.smtp.EmailBackend` |
+| `PATRON_EMAIL_HOST` | The SMTP server's host name | `localhost` |
+| `PATRON_EMAIL_PORT` | The SMTP server's port | `25` |
+| `PATRON_EMAIL_USER` | The SMTP user name | none |
+| `PATRON_EMAIL_PASSWORD` | The SMTP password | none |
+| `PATRON_EMAIL_USE_TLS` | `true` to use STARTTLS | `false` |
+| `PATRON_EMAIL_FROM` | The sender address on every email | `patron@localhost` |
+
 ### Back up and upgrade
 
 Patron takes an encrypted nightly backup to off-site storage, and a backup before each upgrade. Backups stay off until you configure them. [docs/backups.md](./docs/backups.md) explains how to set up backups, restore from a backup, and upgrade.
