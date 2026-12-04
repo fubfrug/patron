@@ -12,6 +12,7 @@ from django_otp.oath import TOTP
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from patron.core.crm import Crm
+from patron.core.two_step_pages import CodeForm, confirmed_device, verify_code
 
 PASSWORD = "correct horse battery"
 
@@ -195,4 +196,30 @@ def test_a_session_without_the_code_step_is_signed_out(
     response = client.get("/")
 
     assert response.url.startswith("/accounts/login/")
+    assert not client.get("/").wsgi_request.user.is_authenticated
+
+
+def test_two_requests_with_one_code_sign_in_only_once(volunteer: User, volunteer_key: str) -> None:
+    """Both requests load the device before either checks the code, as overlapping requests do."""
+    first_request_device = confirmed_device(volunteer)
+    second_request_device = confirmed_device(volunteer)
+    code = code_for(volunteer_key)
+
+    first = verify_code(CodeForm({"code": code}), first_request_device)
+    second = verify_code(CodeForm({"code": code}), second_request_device)
+
+    assert first is not None
+    assert second is None
+
+
+def test_a_password_change_between_the_steps_cancels_the_sign_in(
+    client: Client, volunteer: User, volunteer_key: str
+) -> None:
+    sign_in_with_password(client, "volunteer")
+    volunteer.set_password("a new password after a leak")
+    volunteer.save()
+
+    response = client.post("/accounts/login/code/", {"code": code_for(volunteer_key)})
+
+    assert response.url == "/accounts/login/"
     assert not client.get("/").wsgi_request.user.is_authenticated

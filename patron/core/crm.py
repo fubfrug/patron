@@ -207,7 +207,7 @@ class Crm:
         """
         self.require(ACCESS_MANAGE)
         email = email.strip().lower()
-        _refuse_address_with_account(email)
+        _refuse_address_unfit_for_account(email)
         token, token_hash = new_token()
         with audited_transaction(self._audit_actor):
             invitation = Invitation.objects.select_for_update().filter(
@@ -222,7 +222,12 @@ class Crm:
         return invitation
 
 
-def _refuse_address_with_account(email: str) -> None:
+def _refuse_address_unfit_for_account(email: str) -> None:
+    """Refuse an address that has an account, or that is too long to become a username."""
+    username_length = User._meta.get_field("username").max_length
+    if len(email) > username_length:
+        message = f"This address is too long. It must be {username_length} characters or fewer."
+        raise ValidationError({"email": message})
     if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
         raise ValidationError({"email": "This address already has an account."})
 

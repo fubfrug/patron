@@ -147,3 +147,24 @@ def test_inviting_is_in_the_audit_trail(admin_crm: Crm) -> None:
     entry = AuditEntry.objects.get(event_type="invitation.created")
     assert entry.actor.startswith("user:")
     assert entry.changes["email"]["new"] == "volunteer@example.org"
+
+
+def test_an_address_too_long_for_a_username_is_not_invited(admin_crm: Crm) -> None:
+    too_long = "a" * 64 + "@" + "b" * 60 + "." + "c" * 30 + ".org"
+
+    with pytest.raises(ValidationError, match="too long"):
+        admin_crm.invite(too_long, link_for=lambda token: token)
+
+    assert mail.outbox == []
+
+
+def test_the_longest_address_that_fits_a_username_creates_an_account(
+    client: Client, admin_user: User
+) -> None:
+    longest = "a" * 64 + "@" + "b" * 60 + "." + "c" * 20 + ".org"
+    assert len(longest) == 150
+
+    response = accept(client, invite(client, admin_user, longest))
+
+    assert response.status_code == 302
+    assert User.objects.filter(username=longest).exists()

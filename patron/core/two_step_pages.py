@@ -16,8 +16,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.utils.crypto import constant_time_compare
 from django_otp import login as mark_session_verified
 from django_otp import user_has_device
 from django_otp.plugins.otp_totp.models import TOTPDevice
@@ -52,6 +54,7 @@ class SignInView(LoginView):
             return super().form_valid(form)
         self.request.session[PASSWORD_STEP_KEY] = {
             "user_id": user.pk,
+            "session_auth_hash": user.get_session_auth_hash(),
             "backend": user.backend,
             "next": self.get_success_url(),
         }
@@ -65,7 +68,8 @@ def sign_in_code_page(request: HttpRequest) -> HttpResponse:
     if device is None:
         return redirect("login")
     form = CodeForm(request.POST or None)
-    if not _code_is_right(form, device):
+    device = verify_code(form, device)
+    if device is None:
         request.session[PASSWORD_STEP_KEY] = passed
         return render(request, "registration/sign_in_code.html", {"form": form})
     login(request, device.user, backend=passed["backend"])
@@ -74,11 +78,16 @@ def sign_in_code_page(request: HttpRequest) -> HttpResponse:
 
 
 def _password_step_device(passed: dict[str, object] | None) -> TOTPDevice | None:
-    """Return the device of the active user who passed the password step, if there is one."""
+    """Return the device of the active user who passed the password step, if there is one.
+
+    A password change since the password step cancels it, as it ends the user's sessions.
+    """
     if passed is None:
         return None
     user = User.objects.filter(pk=passed["user_id"], is_active=True).first()
     if user is None:
+        return None
+    if not constant_time_compare(passed["session_auth_hash"], user.get_session_auth_hash()):
         return None
     return confirmed_device(user)
 
@@ -88,9 +97,11 @@ def two_step_page(request: HttpRequest) -> HttpResponse:
     """Show whether two-step sign-in is on. If it is off, let the user turn it on."""
     if user_has_device(request.user):
         return render(request, "registration/two_step.html", {"is_on": True})
-    device = _unconfirmed_device(request.user)
+    unconfirmed = _unconfirmed_device(request.user)
     form = CodeForm(request.POST or None)
-    if not _code_is_right(form, device):
+    device = verify_code(form, unconfirmed)
+    if device is None:
+        device = unconfirmed
         context = {
             "form": form,
             "key": b32encode(device.bin_key).decode(),
@@ -112,15 +123,22 @@ def _unconfirmed_device(user: User) -> TOTPDevice:
     return TOTPDevice.objects.create(user=user, name="Authenticator app", confirmed=False)
 
 
-def _code_is_right(form: CodeForm, device: TOTPDevice) -> bool:
-    """Check a submitted code. A wrong one, or one sent too soon after wrong ones, adds an error."""
+def verify_code(form: CodeForm, device: TOTPDevice) -> TOTPDevice | None:
+    """Check a submitted code and return the device, fresh from the database, if it is right.
+
+    The check locks the device row, so overlapping requests can't both use one code or lose
+    each other's count of wrong codes. A wrong code, or one sent too soon after wrong ones,
+    adds an error to the form.
+    """
     if not form.is_valid():
-        return False
-    allowed, _ = device.verify_is_allowed()
-    if not allowed:
-        form.add_error("code", TOO_MANY_WRONG_CODES)
-        return False
-    if device.verify_token(form.cleaned_data["code"]):
-        return True
+        return None
+    with transaction.atomic():
+        locked = TOTPDevice.objects.select_for_update().get(pk=device.pk)
+        allowed, _ = locked.verify_is_allowed()
+        if not allowed:
+            form.add_error("code", TOO_MANY_WRONG_CODES)
+            return None
+        if locked.verify_token(form.cleaned_data["code"]):
+            return locked
     form.add_error("code", WRONG_CODE)
-    return False
+    return None
