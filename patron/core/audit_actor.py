@@ -20,6 +20,9 @@ MIGRATION_ACTOR = "system:migrations"
 # The named system actor for an operator's management commands, such as `add_group_member`.
 COMMAND_LINE_ACTOR = "system:command-line"
 
+# The named system actor that updates plugin preset Roles at startup, in `sync_plugins`.
+PLUGIN_SYNC_ACTOR = "system:plugin-sync"
+
 # The named system actor for Group membership that a directory sign-in adds or removes.
 DIRECTORY_ACTOR = "system:directory"
 

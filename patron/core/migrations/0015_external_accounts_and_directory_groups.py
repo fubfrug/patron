@@ -18,7 +18,7 @@ audit_roles_and_groups = import_module("patron.core.migrations.0005_audit_roles_
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0010_invitations_and_two_step_roles"),
+        ("core", "0014_relationships"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -100,6 +100,10 @@ The presets differ in what they read:
 
 Patron takes an encrypted nightly backup to off-site storage, and a backup before each upgrade. Backups stay off until you configure them. [docs/backups.md](./docs/backups.md) explains how to set up backups, restore from a backup, and upgrade.
 
+### Add plugins
+
+An Admin installs, disables, and removes plugins on the Plugins page, at <http://localhost:8000/plugins/>. [docs/plugins.md](./docs/plugins.md) describes the `plugin.toml` manifest for plugin authors.
+
 ### Run the tests and checks
 
 The tests run against PostgreSQL, so start the database first.
@@ -111,8 +115,9 @@ The tests run against PostgreSQL, so start the database first.
 5. Run `uv run ruff format --check .`.
 6. Run `uv run ruff check .`.
 7. Run `uv run lint-imports`.
-8. Run `shellcheck --external-sources deploy/*.sh tests/backup_restore/*.sh`.
-9. Run `tests/backup_restore/check_backup_restore.sh`. It builds the image and takes a few minutes.
+8. Run `git ls-files -z '*plugin.toml' | xargs -0 uv run python manage.py check_plugin_manifests`.
+9. Run `shellcheck --external-sources deploy/*.sh tests/backup_restore/*.sh`.
+10. Run `tests/backup_restore/check_backup_restore.sh`. It builds the image and takes a few minutes.
 
 CI runs the same checks on every pull request, to any branch. Its definition is in [.github/workflows/ci.yml](./.github/workflows/ci.yml).
 
