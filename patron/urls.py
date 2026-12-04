@@ -25,6 +25,11 @@ from patron.core.contact_pages import (
     remove_tag_page,
     search_page,
 )
+from patron.core.contact_setup_pages import (
+    contact_fields_page,
+    contact_layout_page,
+    sensitive_fields_page,
+)
 from patron.core.invitation_pages import accept_invitation_page
 from patron.core.ldap_pages import sign_in_page as ldap_sign_in_page
 from patron.core.oidc_pages import callback_page as oidc_callback_page
@@ -76,6 +81,9 @@ urlpatterns = [
     path("access/groups/", groups_page, name="groups"),
     path("access/groups/new/", new_group_page, name="new_group"),
     path("access/groups/<int:group_id>/", group_page, name="group"),
+    path("setup/fields/", contact_fields_page, name="contact_fields"),
+    path("setup/fields/sensitive/", sensitive_fields_page, name="sensitive_fields"),
+    path("setup/layout/<str:kind>/", contact_layout_page, name="contact_layout"),
     path("access/notices/<int:notice_id>/dismiss/", dismiss_notice_page, name="dismiss_notice"),
     path("plugins/", plugins_page, name="plugins"),
     path("plugins/<str:name>/", plugin_page, name="plugin"),

@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0015_external_accounts_and_directory_groups"),
+        ("core", "0017_contact_layout"),
     ]
 
     operations = [
