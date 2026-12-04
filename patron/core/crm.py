@@ -34,9 +34,11 @@ from patron.core.invitations import (
     refuse_address_unfit_for_account,
     send_invitation_email,
 )
+from patron.core.ldap_settings import LDAP_SCHEMES
 from patron.core.models import (
     AuditEntry,
     Contact,
+    ExternalAccount,
     Group,
     Invitation,
     Note,
@@ -125,8 +127,19 @@ class Crm:
         )
 
     def two_step_required(self) -> bool:
-        """Return whether a Role the actor holds requires two-step sign-in."""
-        return Role.objects.filter(groups__members=self._actor, requires_two_step=True).exists()
+        """Return whether the actor must have two-step sign-in.
+
+        An LDAP account always must. Anyone else must when a Role they hold requires it.
+        """
+        return self._is_ldap_account() or (
+            Role.objects.filter(groups__members=self._actor, requires_two_step=True).exists()
+        )
+
+    def _is_ldap_account(self) -> bool:
+        is_ldap = Q()
+        for scheme in LDAP_SCHEMES:
+            is_ldap |= Q(issuer__startswith=scheme)
+        return ExternalAccount.objects.filter(is_ldap, user=self._actor).exists()
 
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Sign in with {{ ldap_name }} · Patron{% endblock %}
+{% block content %}
+  <h1>Sign in with {{ ldap_name }}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Sign in</button></p>
+  </form>
+  <p><a href="{% url 'login' %}">Sign in another way</a></p>
+{% endblock %}
