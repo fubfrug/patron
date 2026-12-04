@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
+from patron.core.audit_actor import audited_transaction
 from patron.core.contact_matching import MatchOutcome, SuggestedMatchRecord
 from patron.core.contact_record import ContactRecord
 from patron.core.csv_rows import CsvFile, CsvRow, read_csv
 from patron.core.import_targets import ImportTarget, offered_target, offered_targets
+from patron.core.models import ConfirmedImport
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -57,10 +59,15 @@ class ImportReport:
     failed_rows: list[FailedRow]
 
 
+class ImportAlreadyConfirmedError(Exception):
+    """The dry run was already confirmed, so its file already imported."""
+
+
 class ImportOperations:
     """Operations that bring the rows of a CSV file in through an import target."""
 
-    # `Crm` supplies these three.
+    # `Crm` supplies these four.
+    _audit_actor: str
     require: Callable[[str], None]
     permissions: Callable[[], frozenset[str]]
     suggested_matches: Callable[..., list[SuggestedMatchRecord]]
@@ -90,14 +97,20 @@ class ImportOperations:
             transaction.set_rollback(True)
         return report
 
-    def confirm_import(self, target: str, text: str, mapping: Sequence[str]) -> ImportReport:
+    def confirm_import(
+        self, target: str, text: str, mapping: Sequence[str], *, dry_run_token: str
+    ) -> ImportReport:
         """Import the CSV text as `dry_run_import` describes, and return what it did.
 
         Every row goes in one transaction, so a crash part way leaves nothing half imported.
         That transaction holds the matching lock, so other matching waits until it ends.
+
+        Raises:
+            ImportAlreadyConfirmedError: an import already confirmed this dry run.
         """
         import_target = self._permitted_target(target)
-        with transaction.atomic():
+        with audited_transaction(self._audit_actor):
+            _spend_dry_run(dry_run_token)
             return self._import(import_target, text, mapping)
 
     def _permitted_target(self, name: str) -> ImportTarget:
@@ -122,6 +135,15 @@ class ImportOperations:
         new_ids = [row.contact.id for row in new_contacts]
         matches = self.suggested_matches(contact_ids=new_ids)
         return ImportReport(new_contacts, matched_contacts, matches, failed)
+
+
+def _spend_dry_run(dry_run_token: str) -> None:
+    """Record that this dry run is confirmed. A concurrent Confirm waits here for the first."""
+    try:
+        with transaction.atomic():
+            ConfirmedImport.objects.create(dry_run_token=dry_run_token)
+    except IntegrityError as error:
+        raise ImportAlreadyConfirmedError from error
 
 
 def _import_row(

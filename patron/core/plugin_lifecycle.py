@@ -7,11 +7,13 @@ The management command `sync_plugins` calls `sync_preset_roles` at startup, as a
 from __future__ import annotations
 
 from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 from itertools import chain
 
 from django.apps import AppConfig, apps
 from django.core import serializers
 from django.core.exceptions import ValidationError
+from django.db import models
 from django.db.models import QuerySet
 
 from patron.core.models import InstalledPlugin, Notice, Role
@@ -225,9 +227,38 @@ def _delete_plugin_tables(plugin: DiscoveredPlugin) -> None:
     app_config = _app_config(plugin)
     if app_config is None:
         return
-    # Delete the last-defined models first, since later models usually point at earlier ones.
-    for model in reversed(list(app_config.get_models())):
+    for model in _deletion_order(list(app_config.get_models())):
         model._base_manager.all().delete()
+
+
+def _deletion_order(plugin_models: list[type[models.Model]]) -> list[type[models.Model]]:
+    """Order a plugin's models so each comes after every model that protects a link to it.
+
+    Only `PROTECT` and `RESTRICT` links fix the order. Django follows the other kinds itself.
+
+    Raises:
+        ValidationError: the models protect links to each other in a cycle, so no order can
+            delete them.
+    """
+    protected_by: dict[type[models.Model], set[type[models.Model]]] = {
+        model: set() for model in plugin_models
+    }
+    for model in plugin_models:
+        for field in model._meta.concrete_fields:
+            target = field.related_model
+            if target in protected_by and target is not model and _is_protected(field):
+                protected_by[target].add(model)
+    try:
+        return list(TopologicalSorter(protected_by).static_order())
+    except CycleError as error:
+        raise ValidationError(
+            "This plugin's tables protect links to each other in a cycle, so Patron can't "
+            "delete them. Ask the plugin's developer for a release that can be removed."
+        ) from error
+
+
+def _is_protected(field: models.Field) -> bool:
+    return field.remote_field.on_delete in (models.PROTECT, models.RESTRICT)
 
 
 def _strip_permissions(plugin_name: str) -> None:

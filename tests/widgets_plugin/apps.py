@@ -13,7 +13,8 @@ class WidgetsConfig(AppConfig):
 
     def ready(self) -> None:
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.
-        from patron.core.plugin_handlers import register_merge_handler
-        from tests.widgets_plugin.widgets import move_widgets
+        from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
+        from tests.widgets_plugin.widgets import keep_widgets, move_widgets
 
         register_merge_handler("widgets", move_widgets)
+        register_erase_handler("widgets", keep_widgets)

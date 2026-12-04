@@ -18,6 +18,7 @@ from pytest_django.fixtures import Settings
 from patron.core.crm import Crm, NotFoundError, PermissionDeniedError
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
+from tests.widgets_plugin.models import Widget, WidgetLabel
 from tests.widgets_plugin.widgets import add_widget, widget_names
 
 
@@ -219,6 +220,20 @@ def test_removing_a_plugin_deletes_its_data_its_presets_and_its_permissions(
     assert admin_crm.get_role(clone.id).permissions == ["core:contact.read"]
     install_widgets(admin_crm)
     assert widget_names(give_widget_editor(admin_crm, User.objects.create_user("new"))) == []
+
+
+def test_removing_a_plugin_deletes_rows_that_protect_a_link_to_a_later_declared_table(
+    admin_crm: Crm,
+) -> None:
+    install_widgets(admin_crm)
+    widget = Widget.objects.create(name="Sprocket")
+    WidgetLabel.objects.create(widget=widget, text="Fragile")
+
+    admin_crm.remove_plugin("widgets", accept_data_loss=True)
+
+    assert admin_crm.get_plugin("widgets").state == "not installed"
+    assert not WidgetLabel.objects.exists()
+    assert not Widget.objects.exists()
 
 
 def test_an_upgrade_that_adds_a_permission_to_a_cloned_preset_raises_a_notice(

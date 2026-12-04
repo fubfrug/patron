@@ -114,7 +114,7 @@ def test_confirming_writes_each_row_as_the_admin_and_matches_the_dry_run(
     mapping = ["name", "email", "phone"]
     dry_run = admin_crm.dry_run_import("contacts", sheet, mapping)
 
-    report = admin_crm.confirm_import("contacts", sheet, mapping)
+    report = admin_crm.confirm_import("contacts", sheet, mapping, dry_run_token="first")
 
     headings = [row.contact.heading for row in report.new_contacts]
     assert headings == [row.contact.heading for row in dry_run.new_contacts]
@@ -133,7 +133,9 @@ def test_columns_map_to_core_and_custom_fields_and_a_contact_is_a_person_by_defa
     admin_crm.add_custom_field("precinct", "Precinct")
     sheet = "Kind,Name,Pct,Notes\norganization,Ortega Law,1043,skip me\n,James Lee,2201,\n"
 
-    report = admin_crm.confirm_import("contacts", sheet, ["kind", "name", "precinct", ""])
+    report = admin_crm.confirm_import(
+        "contacts", sheet, ["kind", "name", "precinct", ""], dry_run_token="first"
+    )
 
     [firm, james] = [admin_crm.get_contact(row.contact.id) for row in report.new_contacts]
     assert (firm.fields["kind"], firm.fields["precinct"]) == ("organization", "1043")
