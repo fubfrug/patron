@@ -9,7 +9,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0019_suggested_matches"),
+        ("core", "0020_suggested_matches"),
     ]
 
     operations = [

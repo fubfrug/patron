@@ -29,7 +29,7 @@ DROP TRIGGER suggested_matches_audit ON suggested_matches;
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0018_contact_merges"),
+        ("core", "0019_external_account_requires_two_step"),
     ]
 
     operations = [
