@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{% if confirmed %}Import done{% else %}Dry run{% endif %} · Patron{% endblock %}
+{% block content %}
+  {% if confirmed %}
+    <h1>The import is done</h1>
+  {% else %}
+    <h1>Dry run</h1>
+    <p>Nothing has been imported yet. This is what the import would do.</p>
+  {% endif %}
+
+  <h2>New Contacts ({{ report.new_contacts|length }})</h2>
+  <ul class="rows">
+    {% for row in report.new_contacts %}
+      <li>
+        <span>Line {{ row.line }}:
+          {% if confirmed %}<a href="{% url 'contact' row.contact.id %}">{{ row.contact.heading }}</a>{% else %}{{ row.contact.heading }}{% endif %}
+        </span>
+      </li>
+    {% empty %}
+      <li>No new Contacts.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Suggested matches ({{ report.suggested_matches|length }})</h2>
+  <p>Each new Contact below resembles one that already exists. Staff decide each pair on the Suggested matches page after the import.</p>
+  <ul class="rows">
+    {% for match in report.suggested_matches %}
+      <li>
+        <span>{{ match.contact.heading }} may be <a href="{% url 'contact' match.matched_contact.id %}">{{ match.matched_contact.heading }}</a></span>
+        <strong>{{ match.reason }}</strong>
+      </li>
+    {% empty %}
+      <li>No Suggested matches.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Matched existing Contacts ({{ report.matched_contacts|length }})</h2>
+  <ul class="rows">
+    {% for row in report.matched_contacts %}
+      <li><span>Line {{ row.line }}: <a href="{% url 'contact' row.contact.id %}">{{ row.contact.heading }}</a></span></li>
+    {% empty %}
+      <li>No rows matched an existing Contact.</li>
+    {% endfor %}
+  </ul>
+
+  <h2>Failed rows ({{ report.failed_rows|length }})</h2>
+  <ul class="rows">
+    {% for row in report.failed_rows %}
+      <li><span>Line {{ row.line }}: {{ row.reason }}</span></li>
+    {% empty %}
+      <li>No rows failed.</li>
+    {% endfor %}
+  </ul>
+
+  {% if confirmed %}
+    <p><a href="{% url 'suggested_matches' %}">Review Suggested matches</a> · <a href="{% url 'csv_import' %}">Import another file</a></p>
+  {% else %}
+    <p>A failed row is left out of the import. To bring it in, fix the file and upload it again.</p>
+    <form method="post" action="{% url 'csv_import_confirm' %}">
+      {% csrf_token %}
+      <button type="submit">Confirm the import</button>
+    </form>
+    <p><a href="{% url 'csv_import' %}">Start again</a></p>
+  {% endif %}
+{% endblock %}

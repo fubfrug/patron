@@ -30,6 +30,9 @@ from patron.core.contact_setup_pages import (
     contact_layout_page,
     sensitive_fields_page,
 )
+from patron.core.csv_import_pages import confirm_page as csv_import_confirm_page
+from patron.core.csv_import_pages import dry_run_page as csv_import_dry_run_page
+from patron.core.csv_import_pages import upload_page as csv_import_upload_page
 from patron.core.invitation_pages import accept_invitation_page
 from patron.core.ldap_pages import sign_in_page as ldap_sign_in_page
 from patron.core.merge_pages import merge_contacts_page
@@ -64,6 +67,9 @@ urlpatterns = [
     path("accounts/invitation/<str:token>/", accept_invitation_page, name="accept_invitation"),
     path("contacts/", search_page, name="search"),
     path("contacts/new/", new_contact_page, name="new_contact"),
+    path("contacts/import/", csv_import_upload_page, name="csv_import"),
+    path("contacts/import/dry-run/", csv_import_dry_run_page, name="csv_import_dry_run"),
+    path("contacts/import/confirm/", csv_import_confirm_page, name="csv_import_confirm"),
     path("contacts/suggested-matches/", suggested_matches_page, name="suggested_matches"),
     path(
         "contacts/suggested-matches/<int:match_id>/",

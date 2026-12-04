@@ -1,0 +1,153 @@
+"""The pages where an Admin imports a CSV file: upload it, map its columns, dry-run, confirm.
+
+The uploaded file and the mapping wait in the session between steps. Confirming imports what
+the last dry run showed, with the same file and the same mapping.
+"""
+
+from __future__ import annotations
+
+import re
+
+from django import forms
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from patron.core.crm import Crm
+from patron.core.csv_import import ImportReport
+from patron.core.csv_rows import read_csv
+
+# Where the pending import waits between steps: its target, file text, and mapping.
+SESSION_KEY = "csv_import"
+
+# The largest file the import takes. The file waits in the session between steps.
+MAX_FILE_BYTES = 5 * 1024 * 1024
+
+SKIP = ("", "Skip this column")
+
+
+class UploadForm(forms.Form):
+    target = forms.ChoiceField(label="Import as")
+    file = forms.FileField(label="CSV file")
+
+    def __init__(self, targets: dict[str, str], *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["target"].choices = list(targets.items())
+
+    def clean_file(self) -> str:
+        """Return the file's text. Excel and Google Sheets both save UTF-8, often with a BOM."""
+        upload = self.cleaned_data["file"]
+        if upload.size > MAX_FILE_BYTES:
+            raise ValidationError("Split the file: an import takes at most 5 MB.")
+        try:
+            return upload.read().decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValidationError("Save the file as CSV in UTF-8, then upload it again.") from error
+
+
+class MappingForm(forms.Form):
+    """One choice per column of the file: the field it maps to, or skip."""
+
+    def __init__(self, header: list[str], fields: dict[str, str], *args: object, **kwargs: object):
+        super().__init__(*args, **kwargs)
+        choices = [SKIP, *fields.items()]
+        for index, column in enumerate(header):
+            self.fields[f"column_{index}"] = forms.ChoiceField(
+                label=column or f"Column {index + 1}",
+                choices=choices,
+                required=False,
+                initial=_guess_field(column, fields),
+            )
+
+    def mapping(self) -> list[str]:
+        return [self.cleaned_data[name] for name in self.fields]
+
+
+@login_required
+def upload_page(request: HttpRequest) -> HttpResponse:
+    """Take the file, then ask how its columns map to fields."""
+    crm = Crm(request.user)
+    targets = {target.name: target.label for target in crm.import_targets()}
+    form = UploadForm(targets, request.POST or None, request.FILES or None)
+    if not form.is_valid():
+        return render(request, "core/csv_import_upload.html", {"form": form})
+    pending = {"target": form.cleaned_data["target"], "text": form.cleaned_data["file"]}
+    try:
+        mapping_form = _mapping_form(crm, pending)
+    except ValidationError as error:
+        form.add_error("file", error)
+        return render(request, "core/csv_import_upload.html", {"form": form})
+    request.session[SESSION_KEY] = pending
+    return _render_mapping(request, mapping_form)
+
+
+@login_required
+@require_POST
+def dry_run_page(request: HttpRequest) -> HttpResponse:
+    """Show what the import would do with this mapping, and offer to confirm it."""
+    pending = request.session.get(SESSION_KEY)
+    if pending is None:
+        return redirect("csv_import")
+    crm = Crm(request.user)
+    form = _mapping_form(crm, pending, request.POST)
+    if not form.is_valid():
+        return _render_mapping(request, form)
+    try:
+        report = crm.dry_run_import(pending["target"], pending["text"], form.mapping())
+    except ValidationError as error:
+        form.add_error(None, error)
+        return _render_mapping(request, form)
+    request.session[SESSION_KEY] = {**pending, "mapping": form.mapping()}
+    return _render_report(request, report, confirmed=False)
+
+
+@login_required
+@require_POST
+def confirm_page(request: HttpRequest) -> HttpResponse:
+    """Import what the last dry run showed. With no dry run waiting, start again.
+
+    A field can stop being importable after the dry run, such as when an Admin makes it
+    Sensitive. The refusal then shows on the mapping page, and nothing is imported.
+    """
+    pending = request.session.get(SESSION_KEY)
+    if pending is None or "mapping" not in pending:
+        return redirect("csv_import")
+    crm = Crm(request.user)
+    try:
+        report = crm.confirm_import(pending["target"], pending["text"], pending["mapping"])
+    except ValidationError as error:
+        return _render_mapping(request, _mapping_form(crm, pending), error.messages)
+    del request.session[SESSION_KEY]
+    return _render_report(request, report, confirmed=True)
+
+
+def _mapping_form(crm: Crm, pending: dict[str, str], data: object = None) -> MappingForm:
+    header = read_csv(pending["text"]).header
+    return MappingForm(header, crm.import_fields(pending["target"]), data)
+
+
+def _render_mapping(
+    request: HttpRequest, form: MappingForm, errors: list[str] | None = None
+) -> HttpResponse:
+    context = {"form": form, "errors": errors or []}
+    return render(request, "core/csv_import_mapping.html", context)
+
+
+def _render_report(request: HttpRequest, report: ImportReport, *, confirmed: bool) -> HttpResponse:
+    context = {"report": report, "confirmed": confirmed}
+    return render(request, "core/csv_import_report.html", context)
+
+
+def _guess_field(column: str, fields: dict[str, str]) -> str:
+    """Pick the field whose name or label matches the column heading, ignoring case and spacing."""
+    heading = _comparable(column)
+    for name, label in fields.items():
+        if heading in (_comparable(name), _comparable(label)):
+            return name
+    return ""
+
+
+def _comparable(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())

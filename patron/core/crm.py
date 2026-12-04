@@ -30,6 +30,7 @@ from patron.core.contact_record import (
 )
 from patron.core.contact_search import contacts_matching
 from patron.core.contact_setup import ContactSetupOperations
+from patron.core.csv_import import ImportOperations
 from patron.core.external_identity import directory_requires_two_step
 from patron.core.models import (
     AuditEntry,
@@ -70,7 +71,7 @@ class RelatedContact:
     contact: ContactRecord
 
 
-class Crm(ContactSetupOperations, AccessAdministration):
+class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
