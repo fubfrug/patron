@@ -1,4 +1,6 @@
 # Local development stack. The default secrets below are for development only.
+# Backup settings come from backup.env, which git ignores, so no backup secret is in this file.
+# See docs/backups.md.
 services:
   db:
     image: postgres:17
@@ -18,7 +20,10 @@ services:
 
   app:
     build: .
-    environment:
+    env_file: &backup-env-file
+      - path: backup.env
+        required: false
+    environment: &app-environment
       PATRON_SECRET_KEY: ${PATRON_SECRET_KEY:-insecure-development-key}
       PATRON_DEBUG: ${PATRON_DEBUG:-true}
       PATRON_DB_HOST: db
@@ -26,6 +31,28 @@ services:
       PATRON_DB_PASSWORD: ${PATRON_DB_PASSWORD:-patron}
     ports:
       - "127.0.0.1:${PATRON_APP_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/')
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Takes the nightly backup. It uses the app image, so its pg_dump and restic match the app's.
+  backup:
+    build: .
+    command: ["deploy/nightly_backups.sh"]
+    init: true
+    restart: unless-stopped
+    env_file: *backup-env-file
+    # The same settings as the app, for the PATRON_DB_* values that pg_dump needs.
+    environment: *app-environment
     depends_on:
       db:
         condition: service_healthy

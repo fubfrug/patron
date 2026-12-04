@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .import_linter_cache/
+
+# Backup settings and secrets (docs/backups.md)
+backup.env
