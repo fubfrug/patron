@@ -17,3 +17,8 @@ def add_widget(crm: Crm, name: str) -> None:
 def widget_names(crm: Crm) -> list[str]:
     crm.require(WIDGET_READ)
     return list(Widget.objects.order_by("name").values_list("name", flat=True))
+
+
+def move_widgets(kept_id: int, absorbed_id: int) -> None:
+    """The plugin's merge handler: the kept Contact takes the absorbed Contact's widgets."""
+    Widget.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)

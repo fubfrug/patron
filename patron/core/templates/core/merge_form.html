@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Merge a duplicate into {{ contact.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>Merge a duplicate into {{ contact.heading }}</h1>
+  <p>{{ contact.heading }} is kept. It takes the duplicate's notes, tags, relationships, and every plugin's records. If either Contact is marked do not contact, {{ contact.heading }} is too. The duplicate's page then leads here. A merge cannot be undone.</p>
+  {{ form.non_field_errors }}
+  {{ form.absorbed_contact_id.errors }}
+  <form method="get" role="search" class="search">
+    <label for="search-query">Find the duplicate</label>
+    <input id="search-query" type="search" name="q" value="{{ query }}" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  {% if query.strip %}
+    <ul class="rows">
+      {% for other in others %}
+        <li>
+          <a href="{% url 'contact' other.id %}">{{ other.heading }}</a>
+          <form method="post" class="inline">
+            {% csrf_token %}
+            <input type="hidden" name="absorbed_contact_id" value="{{ other.id }}">
+            <button type="submit">Merge into {{ contact.heading }}</button>
+          </form>
+        </li>
+      {% empty %}
+        <li>No other Contacts match “{{ query }}”.</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <p><a href="{% url 'contact' contact.id %}">Back to {{ contact.heading }}</a></p>
+{% endblock %}

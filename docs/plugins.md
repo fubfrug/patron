@@ -95,6 +95,41 @@ Patron found.
 
 A plugin counts as first-party only when its package sits inside the `patron` package.
 
+## Merge handlers
+
+When staff merge two Contacts, the kept Contact takes every record of the absorbed Contact.
+Patron moves the core's records: notes, tags, and Relationships. Your plugin moves its own
+records through a merge handler.
+
+Register the handler once, when Django loads your plugin:
+
+```python
+from django.apps import AppConfig
+
+from patron.core.contact_merge import register_merge_handler
+
+
+def move_widgets(kept_id: int, absorbed_id: int) -> None:
+    Widget.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
+
+
+class WidgetsConfig(AppConfig):
+    name = "widgets"
+
+    def ready(self) -> None:
+        register_merge_handler("widgets", move_widgets)
+```
+
+These rules apply to every handler:
+
+- The handler runs inside the merge's transaction, after the plugins your plugin `requires`.
+- The handler runs while your plugin is installed, even when an Admin has disabled it.
+- If the handler raises an exception, the whole merge rolls back and staff see "Merge failed".
+- The handler does no outside I/O, such as email or HTTP calls. The merge can still roll back
+  after the handler returns.
+- A table with a foreign key to the Contact must use `on_delete=models.PROTECT`. Then a
+  handler that misses a record makes the merge fail instead of losing the record.
+
 ## Preset Roles and upgrades
 
 Each time Patron starts, `sync_plugins` makes each installed plugin's preset Roles match its

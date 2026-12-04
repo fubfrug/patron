@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0017_contact_layout"),
+        ("core", "0018_contact_merges"),
     ]
 
     operations = [

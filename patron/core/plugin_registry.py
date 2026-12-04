@@ -42,6 +42,28 @@ def installed_manifests(*, enabled_only: bool = False) -> list[PluginManifest]:
     ]
 
 
+def installed_manifests_in_requires_order() -> list[PluginManifest]:
+    """Return the installed plugins' manifests, each after every plugin it requires.
+
+    Installed plugins hold no cycle: a plugin installs only after every plugin it requires.
+    """
+    manifests = installed_manifests()
+    by_name = {manifest.name: manifest for manifest in manifests}
+    ordered: dict[str, PluginManifest] = {}
+
+    def place(manifest: PluginManifest) -> None:
+        if manifest.name in ordered:
+            return
+        for required in manifest.requires:
+            if required in by_name:
+                place(by_name[required])
+        ordered[manifest.name] = manifest
+
+    for manifest in manifests:
+        place(manifest)
+    return list(ordered.values())
+
+
 def permission_catalogue() -> dict[str, str]:
     """Every Permission a Role may hold: the core's, and each installed plugin's.
 

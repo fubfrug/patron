@@ -18,6 +18,7 @@ from patron.core.contact_fields import (
     CUSTOM_VALUE_MAX_LENGTH,
 )
 from patron.core.contact_layout import arrange, offered_items
+from patron.core.contact_merge import kept_contact_id
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
@@ -86,6 +87,10 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """Show the Contact. The id of a Contact absorbed in a merge leads to the kept Contact."""
+    kept_id = kept_contact_id(contact_id)
+    if kept_id is not None:
+        return redirect("contact", contact_id=kept_id)
     return _render_contact(request, Crm(request.user), contact_id)
 
 
