@@ -3,17 +3,22 @@
 A plugin registers each handler once, when Django loads it, usually in `AppConfig.ready()`:
 
     register_merge_handler("donations", move_donations)
-    register_erase_handler("donations", erase_donor_details)
+    register_erase_handler(
+        "donations", erase_donor_details, audit_columns={"donation_perks": ["note"]}
+    )
 
 A merge handler takes the kept and the absorbed Contact ids. An erase handler takes the
-erased Contact's id. A handler runs inside the operation's transaction and does no outside
-I/O, because the operation may still roll back after it returns.
+erased Contact's id. `audit_columns` names, by audited table, the columns whose values the
+handler erases, so the erasure also blanks them in the table's earlier audit rows.
+
+A handler runs inside the operation's transaction and does no outside I/O, because the
+operation may still roll back after it returns.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 from patron.core.plugin_registry import installed_manifests_in_requires_order
 
@@ -25,6 +30,7 @@ type EraseHandler = Callable[[int], None]
 # Each plugin's handlers, by plugin name.
 _merge_handlers: dict[str, MergeHandler] = {}
 _erase_handlers: dict[str, EraseHandler] = {}
+_erased_audit_columns: dict[str, dict[str, list[str]]] = {}
 
 
 class PluginHandlerError(Exception):
@@ -40,9 +46,25 @@ def register_merge_handler(plugin: str, handler: MergeHandler) -> None:
     _merge_handlers[plugin] = handler
 
 
-def register_erase_handler(plugin: str, handler: EraseHandler) -> None:
-    """Run `handler(contact_id)` in every erasure while the plugin is installed."""
+def register_erase_handler(
+    plugin: str,
+    handler: EraseHandler,
+    *,
+    audit_columns: Mapping[str, Sequence[str]] | None = None,
+) -> None:
+    """Run `handler(contact_id)` in every erasure while the plugin is installed.
+
+    Each audited table in `audit_columns` must record the Contact id in its audit rows.
+    """
     _erase_handlers[plugin] = handler
+    _erased_audit_columns[plugin] = {
+        table: list(columns) for table, columns in (audit_columns or {}).items()
+    }
+
+
+def erased_audit_columns(plugin: str) -> dict[str, list[str]]:
+    """Return the columns, by audited table, whose values the plugin's erase handler erases."""
+    return _erased_audit_columns.get(plugin, {})
 
 
 def run_merge_handlers(kept_id: int, absorbed_id: int) -> None:

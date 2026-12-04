@@ -69,8 +69,31 @@ def no_plugin_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(plugin_handlers, "_merge_handlers", {})
     monkeypatch.setattr(plugin_handlers, "_erase_handlers", {})
+    monkeypatch.setattr(plugin_handlers, "_erased_audit_columns", {})
 
 
 @pytest.fixture
 def widgets_installed(admin_crm: Crm) -> None:
     admin_crm.install_plugin("widgets", accept_full_access=True)
+
+
+@pytest.fixture
+def eraser_user(admin_crm: Crm) -> User:
+    """A user who may read, write, and erase Contacts, Sensitive data included."""
+    eraser = User.objects.create_user(username="privacy-officer")
+    role = admin_crm.create_role(
+        "Privacy officer",
+        [
+            "core:contact.read",
+            "core:contact.write",
+            "core:contact.read_sensitive",
+            "core:contact.erase",
+        ],
+    )
+    admin_crm.create_group("Privacy", role_ids=[role.id], member_ids=[eraser.id])
+    return eraser
+
+
+@pytest.fixture
+def eraser_crm(eraser_user: User) -> Crm:
+    return Crm(eraser_user)

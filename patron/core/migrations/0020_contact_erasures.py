@@ -6,14 +6,15 @@ carries the Contact id and records what was erased and when.
 An erasure must also take the erased content out of the earlier audit rows. Migration 0003
 makes `audit_entries` append-only, so this migration opens one narrow exception:
 
-- `protect_audit_entries()` allows an `UPDATE` only while the transaction setting
-  `patron.audit_redaction` is `on`. Only an erasure sets it, in `contact_erasure`.
-- `check_audit_redaction()` refuses any such `UPDATE` that does more than replace a column's
-  change with `{"old": null, "new": null}`. The actor, time, event type, Contact id, and
-  sequence of every row stay as they were, and no row can gain or lose a column.
-
-The database enforces only that shape. Which rows and columns an erasure blanks is
-`contact_erasure.AUDIT_REDACTIONS`.
+- Inserting a `contact_erasures` row runs `redact_erased_history()`. It blanks the columns
+  the row's `audit_redactions` names, in the audit rows of the erased Contact and of each
+  Contact it absorbed in a merge. The insert needs an audit actor and leaves its own audit
+  row, so every redaction is attributed and recorded.
+- `protect_audit_entries()` allows an `UPDATE` only below the top level, where only a trigger
+  runs. A direct `UPDATE` is refused, whatever the session sets.
+- `check_audit_redaction()` refuses any `UPDATE` that does more than replace a column's change
+  with `{"old": null, "new": null}`. The actor, time, event type, Contact id, and sequence of
+  every row stay as they were, and no row gains or loses a column.
 """
 
 from __future__ import annotations
@@ -37,14 +38,65 @@ DROP TRIGGER contact_erasures_refuse_truncate ON contact_erasures;
 DROP TRIGGER contact_erasures_audit ON contact_erasures;
 """
 
-ALLOW_REDACTION = """
+# Trigger names fire in alphabetical order, so `contact_erasures_audit` records the erasure
+# before `contact_erasures_redact` runs.
+ATTACH_REDACTION = """
+CREATE FUNCTION redact_erased_history() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    erased_ids bigint[] := array_append(
+        ARRAY(
+            SELECT absorbed_contact_id FROM contact_merges
+            WHERE kept_contact_id = NEW.contact_id
+        ),
+        NEW.contact_id
+    );
+    erased_id_texts text[] := ARRAY(SELECT unnest(erased_ids)::text);
+    redacted_table text;
+    redaction jsonb;
+    redacted_columns text[];
+    contact_columns text[];
+BEGIN
+    FOR redacted_table, redaction IN SELECT * FROM jsonb_each(NEW.audit_redactions) LOOP
+        redacted_columns := ARRAY(SELECT jsonb_array_elements_text(redaction -> 'columns'));
+        contact_columns := ARRAY(
+            SELECT jsonb_array_elements_text(coalesce(redaction -> 'contact_columns', '[]'))
+        );
+        UPDATE audit_entries
+        SET changes = (
+            SELECT jsonb_object_agg(
+                column_name,
+                CASE WHEN column_name = ANY(redacted_columns)
+                THEN '{"old": null, "new": null}'::jsonb
+                ELSE change END
+            )
+            FROM jsonb_each(audit_entries.changes) AS changed(column_name, change)
+        )
+        WHERE audit_entries.table_name = redacted_table
+            AND audit_entries.changes ?| redacted_columns
+            AND (
+                audit_entries.contact_id = ANY(erased_ids)
+                OR EXISTS (
+                    SELECT 1 FROM unnest(contact_columns) AS contact_column
+                    WHERE audit_entries.changes #>> ARRAY[contact_column, 'old']
+                            = ANY(erased_id_texts)
+                        OR audit_entries.changes #>> ARRAY[contact_column, 'new']
+                            = ANY(erased_id_texts)
+                )
+            );
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER contact_erasures_redact
+AFTER INSERT ON contact_erasures
+FOR EACH ROW EXECUTE FUNCTION redact_erased_history();
+
 CREATE OR REPLACE FUNCTION protect_audit_entries() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'INSERT' AND pg_trigger_depth() > 1 THEN
-        RETURN NULL;
-    END IF;
-    IF TG_OP = 'UPDATE' AND current_setting('patron.audit_redaction', true) = 'on' THEN
+    IF TG_OP IN ('INSERT', 'UPDATE') AND pg_trigger_depth() > 1 THEN
         RETURN NULL;
     END IF;
     RAISE EXCEPTION 'Refused % on audit_entries. Only the audit trigger writes the audit trail.',
@@ -80,9 +132,11 @@ BEFORE UPDATE ON audit_entries
 FOR EACH ROW EXECUTE FUNCTION check_audit_redaction();
 """
 
-REFUSE_REDACTION = """
+DETACH_REDACTION = """
 DROP TRIGGER audit_entries_check_redaction ON audit_entries;
 DROP FUNCTION check_audit_redaction();
+DROP TRIGGER contact_erasures_redact ON contact_erasures;
+DROP FUNCTION redact_erased_history();
 
 CREATE OR REPLACE FUNCTION protect_audit_entries() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -116,14 +170,12 @@ class Migration(migrations.Migration):
                     "erased_fields",
                     django.contrib.postgres.fields.ArrayField(
                         base_field=models.CharField(max_length=100),
-                        help_text=(
-                            "The Contact columns that held a value. "
-                            "`custom_values` covers custom fields."
-                        ),
+                        help_text="The Contact fields, core and custom, that held a value.",
                         size=None,
                     ),
                 ),
-                ("notes_erased", models.PositiveIntegerField()),
+                ("notes_erased", models.PositiveIntegerField(help_text="Standard notes only.")),
+                ("sensitive_notes_erased", models.PositiveIntegerField()),
                 ("tags_erased", models.PositiveIntegerField()),
                 ("relationships_erased", models.PositiveIntegerField()),
                 (
@@ -132,6 +184,16 @@ class Migration(migrations.Migration):
                         base_field=models.CharField(max_length=100),
                         help_text="The plugins whose erase handler ran.",
                         size=None,
+                    ),
+                ),
+                (
+                    "audit_redactions",
+                    models.JSONField(
+                        help_text=(
+                            'Each audited table\'s redaction, as {"columns": [...], '
+                            '"contact_columns": [...]}. `contact_columns` name the change keys '
+                            "that also tie a row to the Contact."
+                        )
                     ),
                 ),
                 (
@@ -148,5 +210,5 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.RunSQL(ATTACH_TRIGGERS, reverse_sql=DETACH_TRIGGERS),
-        migrations.RunSQL(ALLOW_REDACTION, reverse_sql=REFUSE_REDACTION),
+        migrations.RunSQL(ATTACH_REDACTION, reverse_sql=DETACH_REDACTION),
     ]

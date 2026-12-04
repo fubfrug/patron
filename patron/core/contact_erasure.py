@@ -5,19 +5,20 @@ This module does the erasing inside that transaction: the core's records first, 
 plugin's, through the erase handler the plugin registered in `plugin_handlers`.
 
 The core keeps the Contact's kind, name, and mailing address, because a campaign finance
-report names each Donor with a full name and address. It erases everything else it holds,
-from the Contact and from the earlier audit trail, and leaves a `ContactErasure` record.
+report names each Donor with a full name and address. It erases everything else it holds.
+It then leaves a `ContactErasure` record, whose insert makes the database blank the erased
+values in the earlier audit rows (migration 0020).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from django.db import connection
-
-from patron.core import contact_merge
+from patron.core.contact_fields import custom_field_labels
 from patron.core.models import Contact, ContactErasure, Note, Relationship, Tag
-from patron.core.plugin_handlers import PluginHandlerError, run_erase_handlers
+from patron.core.plugin_handlers import (
+    PluginHandlerError,
+    erased_audit_columns,
+    run_erase_handlers,
+)
 
 # Each Contact column an erasure clears, with the empty value it leaves.
 ERASED_COLUMNS: dict[str, object] = {
@@ -29,33 +30,18 @@ ERASED_COLUMNS: dict[str, object] = {
     "custom_values": {},
 }
 
-
-@dataclass(frozen=True)
-class AuditRedaction:
-    """Which audit rows of one table an erasure redacts, and which of their columns.
-
-    A row is redacted when its Contact id is an erased Contact's, or when one of
-    `other_contact_columns` held that id before or after the change. Each of `columns` then
-    keeps its name and loses its values.
-    """
-
-    columns: list[str]
-    other_contact_columns: tuple[str, ...] = ()
-
-
-# Each core table's audit rows that may hold erased content. Migration 0020 lets an erasure
-# blank values in audit rows and do nothing else; this list says which values it blanks.
-AUDIT_REDACTIONS = {
-    Contact._meta.db_table: AuditRedaction(list(ERASED_COLUMNS)),
-    Note._meta.db_table: AuditRedaction(["text"]),
-    Tag._meta.db_table: AuditRedaction(["name"]),
-    # A Relationship's audit row carries only its `contact` side's id.
-    Relationship._meta.db_table: AuditRedaction(
-        ["kind", "contact_id", "related_contact_id"], ("related_contact_id",)
-    ),
+# The core's audited tables whose earlier audit rows hold erased content, and which columns of
+# them an erasure blanks. A Relationship's audit row carries only its `contact` side's id, so
+# its `related_contact_id` change also ties it to the erased Contact.
+CORE_AUDIT_REDACTIONS = {
+    Contact._meta.db_table: {"columns": list(ERASED_COLUMNS)},
+    Note._meta.db_table: {"columns": ["text"]},
+    Tag._meta.db_table: {"columns": ["name"]},
+    Relationship._meta.db_table: {
+        "columns": ["kind", "contact_id", "related_contact_id"],
+        "contact_columns": ["related_contact_id"],
+    },
 }
-
-AUDIT_REDACTION_SETTING = "patron.audit_redaction"
 
 
 class EraseFailedError(Exception):
@@ -70,19 +56,29 @@ def erase_records(contact_id: int) -> None:
     then roll back, which undoes every step.
     """
     contact = Contact.objects.get(pk=contact_id)
+    notes = Note.objects.filter(contact_id=contact_id)
     erasure = ContactErasure(
         contact=contact,
-        erased_fields=[name for name in ERASED_COLUMNS if getattr(contact, name)],
-        notes_erased=Note.objects.filter(contact_id=contact_id).delete()[0],
-        tags_erased=Tag.objects.filter(contact_id=contact_id).delete()[0],
-        relationships_erased=Relationship.objects.filter(
-            Relationship.involving(contact_id)
-        ).delete()[0],
+        erased_fields=_fields_with_values(contact),
+        notes_erased=notes.filter(is_sensitive=False).count(),
+        sensitive_notes_erased=notes.filter(is_sensitive=True).count(),
     )
+    notes.delete()
+    erasure.tags_erased = Tag.objects.filter(contact_id=contact_id).delete()[0]
+    erasure.relationships_erased = Relationship.objects.filter(
+        Relationship.involving(contact_id)
+    ).delete()[0]
     Contact.objects.filter(pk=contact_id).update(**ERASED_COLUMNS, do_not_contact=True)
     erasure.plugins = _run_plugin_handlers(contact_id)
+    erasure.audit_redactions = _audit_redactions(erasure.plugins)
     erasure.save()
-    _redact_audit_history([contact_id, *contact_merge.absorbed_contact_ids(contact_id)])
+
+
+def _fields_with_values(contact: Contact) -> list[str]:
+    """Name the erased core fields, then the custom fields, that held a value."""
+    core = [name for name in ERASED_COLUMNS if name != "custom_values" and getattr(contact, name)]
+    custom = [name for name in custom_field_labels() if contact.custom_values.get(name)]
+    return core + custom
 
 
 def _run_plugin_handlers(contact_id: int) -> list[str]:
@@ -94,52 +90,10 @@ def _run_plugin_handlers(contact_id: int) -> list[str]:
         ) from error
 
 
-def _redact_audit_history(contact_ids: list[int]) -> None:
-    """Blank the erased content in every audit row of these Contacts, the erasure's own included.
-
-    Each row keeps its actor, time, event type, and the names of the columns it changed, so
-    the trail still shows who did what and when.
-    """
-    _set_audit_redaction("on")
-    for table, redaction in AUDIT_REDACTIONS.items():
-        _redact_audit_rows(table, redaction, contact_ids)
-    _set_audit_redaction("")
-
-
-def _redact_audit_rows(table: str, redaction: AuditRedaction, contact_ids: list[int]) -> None:
-    involves_contact = ["contact_id = ANY(%(contact_ids)s)"]
-    for column in redaction.other_contact_columns:
-        # Column names come from AUDIT_REDACTIONS, never from input.
-        involves_contact += [
-            f"changes #>> '{{{column},old}}' = ANY(%(id_texts)s)",
-            f"changes #>> '{{{column},new}}' = ANY(%(id_texts)s)",
-        ]
-    with connection.cursor() as cursor:
-        cursor.execute(
-            f"""
-            UPDATE audit_entries
-            SET changes = (
-                SELECT jsonb_object_agg(
-                    column_name,
-                    CASE WHEN column_name = ANY(%(columns)s)
-                    THEN '{{"old": null, "new": null}}'::jsonb
-                    ELSE change END
-                )
-                FROM jsonb_each(changes) AS changed(column_name, change)
-            )
-            WHERE table_name = %(table)s
-                AND changes ?| %(columns)s
-                AND ({" OR ".join(involves_contact)})
-            """,
-            {
-                "columns": redaction.columns,
-                "table": table,
-                "contact_ids": contact_ids,
-                "id_texts": [str(contact_id) for contact_id in contact_ids],
-            },
-        )
-
-
-def _set_audit_redaction(value: str) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT set_config(%s, %s, true)", [AUDIT_REDACTION_SETTING, value])
+def _audit_redactions(plugins: list[str]) -> dict[str, dict[str, list[str]]]:
+    """Return the core's audit redactions, and those of each plugin whose handler ran."""
+    redactions = dict(CORE_AUDIT_REDACTIONS)
+    for plugin in plugins:
+        for table, columns in erased_audit_columns(plugin).items():
+            redactions[table] = {"columns": columns}
+    return redactions

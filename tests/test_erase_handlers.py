@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
+from django.db import connection
 from pytest_django.fixtures import Settings
 
+from patron.core.audit_actor import audited_transaction
 from patron.core.contact_erasure import EraseFailedError
 from patron.core.crm import Crm
 from patron.core.models import AuditEntry
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_handlers import register_erase_handler
 from patron.core.plugin_manifest import parse_manifest
+from tests.widgets_plugin.models import Widget
 
 pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
@@ -98,3 +103,30 @@ def test_a_disabled_plugins_erase_handler_still_runs(
     admin_crm.erase_contact(contact.id)
 
     assert calls == ["widgets"]
+
+
+def test_an_erasure_blanks_the_audit_columns_a_plugin_declares_and_keeps_the_rest(
+    admin_crm: Crm, widgets_installed: None
+) -> None:
+    contact = admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    with connection.cursor() as cursor:
+        # The widgets table is not audited outside this test; this makes it an audited model.
+        cursor.execute(
+            "CREATE TRIGGER widgets_audit AFTER INSERT OR UPDATE OR DELETE ON widgets"
+            " FOR EACH ROW EXECUTE FUNCTION audit_row_change('widget', 'contact_id')"
+        )
+    with audited_transaction("system:test"):
+        Widget.objects.create(name="Lucky gnome", contact_id=contact.id)
+
+    def erase_widget_names(contact_id: int) -> None:
+        Widget.objects.filter(contact_id=contact_id).update(name="")
+
+    register_erase_handler("widgets", erase_widget_names, audit_columns={"widgets": ["name"]})
+
+    admin_crm.erase_contact(contact.id)
+
+    widget_rows = AuditEntry.objects.filter(table_name="widgets").order_by("sequence")
+    assert "Lucky gnome" not in json.dumps([row.changes for row in widget_rows])
+    assert [row.changes["contact_id"]["new"] for row in widget_rows[:1]] == [contact.id]
+    [entry] = erasures(admin_crm, contact.id)
+    assert entry.changes["audit_redactions"]["new"]["widgets"] == {"columns": ["name"]}

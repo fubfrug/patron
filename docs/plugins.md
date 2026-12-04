@@ -125,7 +125,7 @@ class WidgetsConfig(AppConfig):
 
     def ready(self) -> None:
         register_merge_handler("widgets", move_widgets)
-        register_erase_handler("widgets", erase_widgets)
+        register_erase_handler("widgets", erase_widgets, audit_columns={"widgets": ["nickname"]})
 ```
 
 These rules apply to every handler:
@@ -139,10 +139,11 @@ These rules apply to every handler:
 - A table with a foreign key to the Contact must use `on_delete=models.PROTECT`. Then a
   merge handler that misses a record makes the merge fail instead of losing the record.
 
-An erasure also blanks the erased values in the core's earlier audit rows. It does not touch
-the audit rows of your plugin's tables, so the erased values in those rows stay. Keep personal
-details out of audited columns that your erase handler clears, or open an issue for a way to
-declare them.
+An erasure also blanks the erased values in the earlier audit rows. Name each audited column
+your erase handler erases in `audit_columns`, by table. Patron then blanks those columns'
+values in every audit row of the erased Contact, and in the rows of the Contacts it absorbed
+in a merge. Each row keeps its actor, time, event type, and every other column. Leave out a
+column the law requires you to keep, so its history stays whole.
 
 ## Preset Roles and upgrades
 

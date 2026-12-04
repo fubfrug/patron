@@ -12,7 +12,7 @@ import logging
 from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
-from patron.core.models import Contact, ContactMerge, Note, Relationship, Tag
+from patron.core.models import Contact, ContactErasure, ContactMerge, Note, Relationship, Tag
 from patron.core.plugin_handlers import PluginHandlerError, run_merge_handlers
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
     """
     _keep_do_not_contact(kept_id, absorbed_id)
     Note.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
+    ContactErasure.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
     _move_tags(kept_id, absorbed_id)
     _move_relationships(kept_id, absorbed_id)
     _run_plugin_handlers(kept_id, absorbed_id)

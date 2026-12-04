@@ -111,10 +111,11 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
 
     An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
     and an update that changed only Sensitive fields is left out, so no empty entry hints at
-    it. An erasure entry loses the names of Sensitive fields, so it never says whether one
-    held a value. An entry from a table in `STANDARD_TABLES` stays whole. An entry from any
-    other table is left out, until that table says how to hide its Sensitive data: an
-    unknown table fails closed instead of leaking.
+    it. An erasure entry loses the names of Sensitive fields and its count of Sensitive
+    notes, so it never says whether the Contact had any. An entry from a table in
+    `STANDARD_TABLES` stays whole. An entry from any other table is left out, until that
+    table says how to hide its Sensitive data: an unknown table fails closed instead of
+    leaking.
     """
     if can_read_sensitive:
         return entries
@@ -150,8 +151,14 @@ def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
 
 
 def _hide_erased_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> None:
-    """Drop the hidden fields from the list of fields an erasure entry says it erased."""
-    erased_fields = entry.changes["erased_fields"]
+    """Drop what an erasure entry says about hidden fields and Sensitive notes.
+
+    Only the entry that created the erasure has these keys. A merge's later update does not.
+    """
+    entry.changes.pop("sensitive_notes_erased", None)
+    erased_fields = entry.changes.get("erased_fields")
+    if erased_fields is None:
+        return
     shown = [name for name in erased_fields["new"] if name not in hidden_fields]
     entry.changes["erased_fields"] = {**erased_fields, "new": shown}
 
