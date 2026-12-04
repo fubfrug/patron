@@ -3,7 +3,7 @@
 {% block content %}
   <h1>{{ contact.heading }}</h1>
   {% if contact.fields.do_not_contact %}<p class="warning">Do not contact</p>{% endif %}
-  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a></p>
+  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'search' %}">Find a Contact</a></p>
   {% for section in sections %}
     <section>
       <h2>{{ section.title }}</h2>

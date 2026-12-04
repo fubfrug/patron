@@ -7,59 +7,53 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from functools import cached_property
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.utils import timezone
 
+from patron.core import plugin_lifecycle
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_fields import contact_field_names, set_field_values
-from patron.core.contact_layout import (
-    SectionSpec,
-    layout_sections,
-    offered_items,
-    section_spec,
-)
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
     contact_record,
+    contact_summary,
     hidden_field_names,
     visible_history,
 )
+from patron.core.contact_search import contacts_matching
+from patron.core.contact_setup import ContactSetupOperations
 from patron.core.invitations import new_token, send_invitation_email
 from patron.core.models import (
     AuditEntry,
     Contact,
-    CustomField,
     Group,
     Invitation,
-    LayoutSection,
     Note,
+    Notice,
+    Relationship,
     Role,
-    SensitiveField,
+    Tag,
 )
 from patron.core.permissions import (
     ACCESS_MANAGE,
     CONTACT_READ,
     CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
+    PLUGIN_MANAGE,
     PermissionDeniedError,
+    permission_prefix,
 )
-
-
-@dataclass(frozen=True)
-class FieldSetting:
-    """One Contact field as the Admin's fields page lists it."""
-
-    name: str
-    label: str
-    is_sensitive: bool
+from patron.core.plugin_discovery import DiscoveredPlugin
+from patron.core.plugin_lifecycle import PluginStatus
+from patron.core.plugin_registry import find_plugin, granting_prefixes, permission_catalogue
 
 
 class NotFoundError(Http404):
@@ -73,24 +67,41 @@ class ContactNotFoundError(NotFoundError):
     """No Contact has the requested id."""
 
 
-class Crm:
+# The fields a search result or a Relationship shows of a Contact, when the reader may see them.
+SUMMARY_FIELDS = ("name", "form_of_address", "phone")
+
+
+@dataclass(frozen=True)
+class RelatedContact:
+    """One Relationship as one Contact's page shows it: the other Contact and what it is to them."""
+
+    relationship_id: int
+    label: str
+    contact: ContactRecord
+
+
+class Crm(ContactSetupOperations):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
         self._actor = actor
         self._audit_actor = user_actor(actor)
 
-    @cached_property
-    def _permissions(self) -> frozenset[str]:
-        """Every Permission the actor holds, read once, since a `Crm` lives for one request."""
+    def permissions(self) -> frozenset[str]:
+        """Return every Permission the actor holds through the Roles of their Groups.
+
+        A Permission of a plugin that is not installed and enabled grants nothing.
+        """
         role_permissions = Role.objects.filter(groups__members=self._actor).values_list(
             "permissions", flat=True
         )
-        return frozenset(name for names in role_permissions for name in names)
-
-    def permissions(self) -> frozenset[str]:
-        """Return every Permission the actor holds through the Roles of their Groups."""
-        return self._permissions
+        prefixes = granting_prefixes()
+        return frozenset(
+            name
+            for names in role_permissions
+            for name in names
+            if permission_prefix(name) in prefixes
+        )
 
     def two_step_required(self) -> bool:
         """Return whether a Role the actor holds requires two-step sign-in."""
@@ -127,7 +138,7 @@ class Crm:
     def writable_contact_fields(self) -> tuple[str, ...]:
         """Return the Contact fields the actor may set, in the order the pages show them."""
         self.require(CONTACT_WRITE)
-        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        hidden = self._hidden_fields()
         return tuple(name for name in contact_field_names() if name not in hidden)
 
     def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
@@ -146,74 +157,16 @@ class Crm:
             note.save()
         return NoteRecord.from_note(note)
 
-    def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
-        """Mark one Contact field Sensitive, or Standard again, and leave the others as they are."""
-        self.require(ACCESS_MANAGE)
-        _refuse_non_contact_fields([field_name])
-        with audited_transaction(self._audit_actor):
-            if sensitive:
-                SensitiveField.objects.get_or_create(field_name=field_name)
-            else:
-                SensitiveField.objects.filter(field_name=field_name).delete()
-
-    def add_custom_field(self, name: str, label: str) -> CustomField:
-        """Add a text field that staff can fill in on every Contact, such as "precinct"."""
-        self.require(ACCESS_MANAGE)
-        # A Contact column's name is taken too, even one staff never set, such as the
-        # `custom_values` column itself: the history names columns and fields alike.
-        taken = {*offered_items(), *(column.name for column in Contact._meta.get_fields())}
-        if name in taken:
-            raise ValidationError({"name": f"Another field or panel is already named {name}."})
-        custom_field = CustomField(name=name, label=label)
-        custom_field.full_clean()
-        with audited_transaction(self._audit_actor):
-            custom_field.save()
-        return custom_field
-
-    def field_settings(self) -> list[FieldSetting]:
-        """Return every Contact field, core then custom, with whether it is Sensitive."""
-        self.require(ACCESS_MANAGE)
-        sensitive = hidden_field_names(can_read_sensitive=False)
-        return [
-            FieldSetting(item.name, item.label, item.name in sensitive)
-            for item in offered_items().values()
-            if not item.is_panel
-        ]
-
-    def set_sensitive_fields(self, field_names: Collection[str]) -> frozenset[str]:
-        """Make exactly these Contact fields Sensitive, and every other field Standard."""
-        self.require(ACCESS_MANAGE)
-        _refuse_non_contact_fields(field_names)
-        with audited_transaction(self._audit_actor):
-            SensitiveField.objects.exclude(field_name__in=field_names).delete()
-            for field_name in field_names:
-                SensitiveField.objects.get_or_create(field_name=field_name)
-        return frozenset(field_names)
-
-    def contact_layout(self, kind: str) -> tuple[SectionSpec, ...]:
-        """Return the Contact page layout for one Contact kind, sections in order."""
-        self.require(CONTACT_READ)
-        sections = LayoutSection.objects.filter(contact_kind=kind).order_by("position")
-        return tuple(section_spec(section) for section in sections)
-
-    def set_contact_layout(
-        self, kind: str, sections: Sequence[SectionSpec]
-    ) -> tuple[SectionSpec, ...]:
-        """Replace the whole Contact page layout for one Contact kind."""
-        self.require(ACCESS_MANAGE)
-        rows = layout_sections(kind, sections)
-        with audited_transaction(self._audit_actor):
-            LayoutSection.objects.filter(contact_kind=kind).delete()
-            LayoutSection.objects.bulk_create(rows)
-        return tuple(section_spec(row) for row in rows)
-
     def _require_writable(self, fields: Mapping[str, object]) -> None:
         """Check that the actor may write these Contact fields, Sensitive ones included."""
         self.require(CONTACT_WRITE)
         _refuse_uneditable_fields(fields)
-        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        hidden = self._hidden_fields()
         if not hidden.isdisjoint(fields):
             raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
+
+    def _hidden_fields(self) -> frozenset[str]:
+        return hidden_field_names(can_read_sensitive=self.can_read_sensitive())
 
     def can_read_sensitive(self) -> bool:
         """Say whether the actor may read, and so also write, Sensitive fields and notes."""
@@ -224,11 +177,91 @@ class Crm:
             contact, contact_field_names(), can_read_sensitive=self.can_read_sensitive()
         )
 
+    def search_contacts(self, query: str) -> list[ContactRecord]:
+        """Find Contacts by name, email, phone, or tag. See `contacts_matching` for the rules.
+
+        Each result is a summary without notes. A field the actor may not see is neither
+        matched nor shown.
+        """
+        self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
+        contacts = contacts_matching(query, hidden)
+        return [contact_summary(contact, SUMMARY_FIELDS, hidden) for contact in contacts]
+
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
         entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
+
+    def add_tag(self, contact_id: int, name: str) -> str:
+        """Tag a Contact and return the tag's name as stored.
+
+        A tag the Contact already has, in any letter case, stays as it is, and its stored name
+        comes back.
+        """
+        self.require(CONTACT_WRITE)
+        tag = Tag(contact_id=contact_id, name=name.strip())
+        tag.full_clean(exclude=["contact"], validate_constraints=False)
+        with audited_transaction(self._audit_actor):
+            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            existing = _tags_named(contact.id, tag.name).first()
+            if existing is not None:
+                return existing.name
+            tag.save()
+        return tag.name
+
+    def remove_tag(self, contact_id: int, name: str) -> None:
+        """Take a tag off a Contact, matching its name in any letter case."""
+        self.require(CONTACT_WRITE)
+        with audited_transaction(self._audit_actor):
+            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            _tags_named(contact.id, name.strip()).delete()
+
+    def contact_tags(self, contact_id: int) -> list[str]:
+        """Return the names of a Contact's tags in alphabetical order, ignoring letter case."""
+        self.require(CONTACT_READ)
+        tags = Tag.objects.filter(contact_id=contact_id).order_by(Lower("name"))
+        return list(tags.values_list("name", flat=True))
+
+    def add_relationship(
+        self, contact_id: int, kind: str, related_contact_id: int
+    ) -> RelatedContact:
+        """Record that the related Contact is the Contact's `kind`, such as its employer.
+
+        Returns the new Relationship as the Contact's page shows it.
+        """
+        self.require(CONTACT_WRITE)
+        relationship = Relationship(
+            contact_id=contact_id, kind=kind, related_contact_id=related_contact_id
+        )
+        with audited_transaction(self._audit_actor):
+            _lock_contacts(contact_id, related_contact_id)
+            relationship.full_clean()
+            relationship.save()
+        return _as_seen_from(contact_id, relationship, self._hidden_fields())
+
+    def remove_relationship(self, contact_id: int, relationship_id: int) -> None:
+        """Remove one of a Contact's Relationships, from whichever side it was recorded."""
+        self.require(CONTACT_WRITE)
+        relationships = Relationship.objects.filter(_either_side(contact_id))
+        with audited_transaction(self._audit_actor):
+            _find(relationships, relationship_id, NotFoundError).delete()
+
+    def contact_relationships(self, contact_id: int) -> list[RelatedContact]:
+        """Return a Contact's Relationships from either side, sorted by label, then name."""
+        self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
+        relationships = Relationship.objects.filter(_either_side(contact_id)).select_related(
+            "contact", "related_contact"
+        )
+        links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
+        return sorted(links, key=lambda link: (link.label, link.contact.heading))
+
+    def list_permissions(self) -> dict[str, str]:
+        """Return every Permission a Role may hold, with its description."""
+        self.require(ACCESS_MANAGE)
+        return permission_catalogue()
 
     def list_roles(self) -> list[Role]:
         self.require(ACCESS_MANAGE)
@@ -242,9 +275,7 @@ class Crm:
         self, name: str, permissions: Collection[str], requires_two_step: bool = False
     ) -> Role:
         self.require(ACCESS_MANAGE)
-        role = Role(
-            name=name, permissions=sorted(set(permissions)), requires_two_step=requires_two_step
-        )
+        role = Role(name=name, permissions=list(permissions), requires_two_step=requires_two_step)
         return self._save_new_role(role)
 
     def clone_role(self, role_id: int, name: str) -> Role:
@@ -255,6 +286,7 @@ class Crm:
             name=name,
             permissions=list(source.permissions),
             requires_two_step=source.requires_two_step,
+            cloned_from=source,
         )
         return self._save_new_role(clone)
 
@@ -273,7 +305,7 @@ class Crm:
             if role.is_preset:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
-            role.permissions = sorted(set(permissions))
+            role.permissions = list(permissions)
             role.requires_two_step = requires_two_step
             role.full_clean()
             role.save()
@@ -317,6 +349,11 @@ class Crm:
         self.require(ACCESS_MANAGE)
         return list(User.objects.filter(is_active=True).order_by("username"))
 
+    def list_notices(self) -> list[Notice]:
+        """Return the notices no Admin has dismissed yet, newest first."""
+        self.require(ACCESS_MANAGE)
+        return list(Notice.objects.filter(dismissed=False).order_by("-created_at", "-id"))
+
     def list_invitations(self) -> list[Invitation]:
         """Return the invitations nobody has accepted yet, expired ones included."""
         self.require(ACCESS_MANAGE)
@@ -344,6 +381,68 @@ class Crm:
             send_invitation_email(email, link_for(token))
         return invitation
 
+    def dismiss_notice(self, notice_id: int) -> None:
+        self.require(ACCESS_MANAGE)
+        with audited_transaction(self._audit_actor):
+            notice = _find(Notice.objects.select_for_update(), notice_id, NotFoundError)
+            notice.dismissed = True
+            notice.save()
+
+    def list_plugins(self) -> list[PluginStatus]:
+        self.require(PLUGIN_MANAGE)
+        return plugin_lifecycle.plugin_statuses()
+
+    def get_plugin(self, name: str) -> PluginStatus:
+        self.require(PLUGIN_MANAGE)
+        statuses = plugin_lifecycle.plugin_statuses()
+        status = next((status for status in statuses if status.name == name), None)
+        if status is None:
+            raise NotFoundError(name)
+        return status
+
+    def install_plugin(self, name: str, *, accept_full_access: bool = False) -> PluginStatus:
+        """Install a plugin and create its preset Roles.
+
+        A third-party Feature plugin can read and change all data, so it installs only when
+        the Admin accepts that warning.
+        """
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.install(plugin, accept_full_access=accept_full_access)
+        return self.get_plugin(name)
+
+    def enable_plugin(self, name: str) -> PluginStatus:
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.enable(plugin)
+        return self.get_plugin(name)
+
+    def disable_plugin(self, name: str) -> PluginStatus:
+        """Stop a plugin's Permissions granting anything. Its data and Roles stay."""
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.disable(plugin)
+        return self.get_plugin(name)
+
+    def export_plugin_data(self, name: str) -> str:
+        """Return every row of the plugin's own tables, as JSON."""
+        self.require(PLUGIN_MANAGE)
+        return plugin_lifecycle.export_data(_runnable_plugin(name))
+
+    def remove_plugin(self, name: str, *, accept_data_loss: bool = False) -> PluginStatus:
+        """Delete a plugin's data, preset Roles, and Permissions, then uninstall it.
+
+        It removes nothing unless the Admin accepts the retention warning.
+        """
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
+        return self.get_plugin(name)
+
 
 def _refuse_address_unfit_for_account(email: str) -> None:
     """Refuse an address that has an account, or that is too long to become a username."""
@@ -355,13 +454,55 @@ def _refuse_address_unfit_for_account(email: str) -> None:
         raise ValidationError({"email": "This address already has an account."})
 
 
-def _find[Record: Contact | Role | Group](
+def _runnable_plugin(name: str) -> DiscoveredPlugin:
+    """Find a plugin that discovery accepted. A refused plugin's refusal becomes the error."""
+    plugin = find_plugin(name)
+    if plugin is None:
+        raise NotFoundError(name)
+    if not plugin.accepted:
+        raise ValidationError(plugin.refusal)
+    return plugin
+
+
+def _find[Record: Contact | Relationship | Role | Group | Notice](
     records: QuerySet[Record], record_id: int, not_found: type[NotFoundError]
 ) -> Record:
     try:
         return records.get(pk=record_id)
     except records.model.DoesNotExist as error:
         raise not_found(record_id) from error
+
+
+def _lock_contacts(*contact_ids: int) -> None:
+    """Lock the Contacts in id order, so two writes that name them in any order can't deadlock.
+
+    Raises `ContactNotFoundError` for an id that matches no Contact.
+    """
+    locked = Contact.objects.select_for_update().filter(pk__in=contact_ids).order_by("pk")
+    found = set(locked.values_list("pk", flat=True))
+    for contact_id in contact_ids:
+        if contact_id not in found:
+            raise ContactNotFoundError(contact_id)
+
+
+def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
+    return Tag.objects.filter(contact_id=contact_id, name__iexact=name)
+
+
+def _either_side(contact_id: int) -> Q:
+    return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
+
+
+def _as_seen_from(
+    contact_id: int, relationship: Relationship, hidden: frozenset[str]
+) -> RelatedContact:
+    """Name the other Contact and what it is to this one, such as "Employee"."""
+    label = relationship.get_kind_display()
+    other = relationship.related_contact
+    if contact_id != relationship.contact_id:
+        label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, label)
+        other = relationship.contact
+    return RelatedContact(relationship.id, label, contact_summary(other, SUMMARY_FIELDS, hidden))
 
 
 def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:
@@ -383,12 +524,6 @@ def _roles_and_users(
     if len(members) < len(set(member_ids)):
         raise ValidationError({"member_ids": "A chosen user does not exist."})
     return roles, members
-
-
-def _refuse_non_contact_fields(field_names: Collection[str]) -> None:
-    unknown = sorted(set(field_names) - set(contact_field_names()))
-    if unknown:
-        raise ValidationError(f"These are not Contact fields: {', '.join(unknown)}.")
 
 
 def _refuse_uneditable_fields(fields: Mapping[str, object]) -> None:

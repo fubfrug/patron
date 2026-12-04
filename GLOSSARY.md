@@ -10,6 +10,14 @@ An open-source CRM for organizations, with features added as plugins. The first 
 A person or organization the organization keeps a record of.
 _Avoid_: Record, constituent, person, entry
 
+**Tag**:
+A label staff put on a Contact to group it in a way the organization finds useful, such as "Precinct chair".
+_Avoid_: Label, category, segment
+
+**Relationship**:
+A link between two Contacts, such as spouse, employer, or household member, that shows on both Contacts.
+_Avoid_: Connection, link, household (as a record)
+
 **Note**:
 A dated remark about a Contact, kept with the person who wrote it. Adding a note never changes an older one.
 _Avoid_: Comment, memo, activity
@@ -63,6 +71,9 @@ _Avoid_: Invite code, sign-up link
 **Two-step sign-in**:
 Signing in with a password and then a code from an authenticator app (TOTP). An Admin can require it for a Role.
 _Avoid_: 2FA, MFA, OTP (except in code that names the TOTP standard or the `django-otp` library)
+**Notice**:
+A message the system leaves for Admins to review, such as when an upgrade adds a Permission to a preset Role they cloned. An Admin dismisses it once reviewed.
+_Avoid_: Alert, warning
 
 ### Plugins
 
@@ -79,7 +90,7 @@ The versioned set of extension points a plugin may use: its own tables, Contact 
 _Avoid_: Plugin API, hooks
 
 **Plugin manifest**:
-The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, and whether it needs a Webhook inbox.
+The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, the Permissions it defines and the ones it requests, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
 _Avoid_: Plugin config, descriptor
 
 **Command**:

@@ -25,12 +25,6 @@ PERSON_FORM = {
 }
 
 
-@pytest.fixture
-def staff_client(client: Client, staff_user: User) -> Client:
-    client.force_login(staff_user)
-    return client
-
-
 def test_staff_create_a_person_contact_and_see_it(staff_client: Client) -> None:
     created = staff_client.post("/contacts/new/", PERSON_FORM, follow=True)
 

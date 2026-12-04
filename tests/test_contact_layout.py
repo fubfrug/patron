@@ -36,12 +36,16 @@ def test_people_and_organizations_have_separate_layouts(admin_crm: Crm, crm: Crm
     assert crm.contact_layout("organization") == organization_layout
 
 
-def test_each_kind_starts_with_a_layout_that_shows_the_core_fields_and_notes(crm: Crm) -> None:
+def test_each_kind_starts_with_a_layout_that_shows_the_core_fields_and_panels(crm: Crm) -> None:
     for kind in ("person", "organization"):
-        [(details_title, details), (notes_title, notes)] = crm.contact_layout(kind)
+        [(details_title, details), *panels] = crm.contact_layout(kind)
         assert (details_title, details[:2]) == ("Details", ("kind", "form_of_address"))
         assert "postal_code" in details
-        assert (notes_title, notes) == ("Notes", ("notes",))
+        assert panels == [
+            ("Notes", ("notes",)),
+            ("Tags", ("tags",)),
+            ("Relationships", ("relationships",)),
+        ]
 
 
 def test_staff_cannot_change_a_layout(crm: Crm) -> None:

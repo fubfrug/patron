@@ -42,7 +42,11 @@ class OfferedItem:
         return bool(self.panel_template)
 
 
-CORE_PANELS = (OfferedItem("notes", "Notes", "core/notes_panel.html"),)
+CORE_PANELS = (
+    OfferedItem("notes", "Notes", "core/notes_panel.html"),
+    OfferedItem("tags", "Tags", "core/tags_panel.html"),
+    OfferedItem("relationships", "Relationships", "core/relationships_panel.html"),
+)
 
 
 def offered_items() -> dict[str, OfferedItem]:

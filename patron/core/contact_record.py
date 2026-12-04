@@ -13,7 +13,11 @@ from datetime import datetime
 from django.contrib.auth.models import User
 
 from patron.core.contact_fields import CORE_CONTACT_FIELDS, field_value
-from patron.core.models import AuditEntry, Contact, Note, SensitiveField
+from patron.core.models import AuditEntry, Contact, Note, Relationship, SensitiveField, Tag
+
+# Tables whose audit rows hold no Sensitive data, so every reader of the Contact sees them whole.
+# A tag's name and a Relationship's kind and Contact ids are always Standard.
+STANDARD_TABLES = frozenset({Tag._meta.db_table, Relationship._meta.db_table})
 
 
 @dataclass(frozen=True)
@@ -67,9 +71,27 @@ def contact_record(
         notes = notes.filter(is_sensitive=False)
     return ContactRecord(
         id=contact.id,
-        fields={name: field_value(contact, name) for name in field_names if name not in hidden},
+        fields=_visible_fields(contact, field_names, hidden),
         notes=tuple(NoteRecord.from_note(note) for note in notes.order_by("-written_at", "-id")),
     )
+
+
+def contact_summary(
+    contact: Contact, field_names: Iterable[str], hidden: frozenset[str]
+) -> ContactRecord:
+    """Return a Contact's visible fields without its notes, for a list such as search results.
+
+    `hidden` comes from `hidden_field_names`, found once for the whole list.
+    """
+    return ContactRecord(
+        id=contact.id, fields=_visible_fields(contact, field_names, hidden), notes=()
+    )
+
+
+def _visible_fields(
+    contact: Contact, field_names: Iterable[str], hidden: frozenset[str]
+) -> dict[str, object]:
+    return {name: field_value(contact, name) for name in field_names if name not in hidden}
 
 
 def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> list[AuditEntry]:
@@ -77,8 +99,9 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
 
     An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
     and an update that changed only Sensitive fields is left out, so no empty entry hints at
-    it. An entry from any other table is left out too, until that table says how to hide its
-    Sensitive data: an unknown table fails closed instead of leaking.
+    it. An entry from a table in `STANDARD_TABLES` stays whole. An entry from any other table
+    is left out, until that table says how to hide its Sensitive data: an unknown table fails
+    closed instead of leaking.
     """
     if can_read_sensitive:
         return entries
@@ -86,18 +109,26 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
     sensitive_notes = _sensitive_note_ids(entries)
     visible = []
     for entry in entries:
-        if entry.table_name == Note._meta.db_table:
+        if entry.table_name in STANDARD_TABLES:
+            visible.append(entry)
+        elif entry.table_name == Note._meta.db_table:
             if entry.row_id not in sensitive_notes:
                 visible.append(entry)
-            continue
-        if entry.table_name != Contact._meta.db_table:
-            continue
-        shown = _visible_changes(entry.changes, hidden_fields)
-        if entry.changes and not shown:
-            continue
-        entry.changes = shown
-        visible.append(entry)
+        elif entry.table_name == Contact._meta.db_table and _hide_fields(entry, hidden_fields):
+            visible.append(entry)
     return visible
+
+
+def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
+    """Drop the hidden fields from a Contact entry. Say whether anything is left to show.
+
+    An entry that changed only hidden fields has nothing left, so no empty entry hints at it.
+    """
+    shown = _visible_changes(entry.changes, hidden_fields)
+    if entry.changes and not shown:
+        return False
+    entry.changes = shown
+    return True
 
 
 def _visible_changes(
@@ -106,7 +137,7 @@ def _visible_changes(
     """Return a Contact entry's column changes without its hidden fields.
 
     Custom values share one column, so their change loses each hidden custom field's key.
-    If what is left did not change, the column is left out too.
+    If what is left did not change, the column is left out too. None and {} both mean empty.
     """
     shown = {name: change for name, change in changes.items() if name not in hidden_fields}
     if "custom_values" not in shown:

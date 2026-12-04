@@ -1,4 +1,4 @@
-"""Server-rendered pages where staff create, view, and edit Contacts and their notes.
+"""Server-rendered pages where staff find, create, view, edit, and tag Contacts and add notes.
 
 Every read and write goes through `Crm`, so each page shows only what the user may see and
 offers only the fields the user may write.
@@ -18,8 +18,10 @@ from patron.core.contact_fields import (
     CUSTOM_VALUE_MAX_LENGTH,
 )
 from patron.core.contact_layout import arrange, offered_items
+from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
-from patron.core.models import Contact
+from patron.core.crm_form_errors import save_or_add_errors
+from patron.core.models import Contact, Tag
 
 
 def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
@@ -51,6 +53,22 @@ class NoteForm(forms.Form):
     sensitive = forms.BooleanField(label="Sensitive", required=False)
 
 
+class TagForm(forms.Form):
+    name = forms.CharField(label="Tag", max_length=Tag._meta.get_field("name").max_length)
+
+
+@login_required
+def search_page(request: HttpRequest) -> HttpResponse:
+    query = request.GET.get("q", "")
+    contacts = Crm(request.user).search_contacts(query)
+    context = {
+        "query": query,
+        "contacts": contacts,
+        "more_not_shown": len(contacts) == SEARCH_RESULT_LIMIT,
+    }
+    return render(request, "core/search.html", context)
+
+
 @login_required
 def new_contact_page(request: HttpRequest) -> HttpResponse:
     crm = Crm(request.user)
@@ -68,8 +86,7 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
-    crm = Crm(request.user)
-    return _render_contact(request, crm, contact_id, NoteForm())
+    return _render_contact(request, Crm(request.user), contact_id)
 
 
 @login_required
@@ -78,24 +95,9 @@ def add_note_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     crm = Crm(request.user)
     form = NoteForm(request.POST)
     if not form.is_valid():
-        return _render_contact(request, crm, contact_id, form)
+        return _render_contact(request, crm, contact_id, note_form=form)
     crm.add_note(contact_id, form.cleaned_data["text"], sensitive=form.cleaned_data["sensitive"])
     return redirect("contact", contact_id=contact_id)
-
-
-def _render_contact(
-    request: HttpRequest, crm: Crm, contact_id: int, form: NoteForm
-) -> HttpResponse:
-    contact = crm.get_contact(contact_id)
-    # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
-    kind = contact.fields.get("kind", Contact.Kind.PERSON)
-    context = {
-        "contact": contact,
-        "sections": arrange(contact, crm.contact_layout(kind)),
-        "note_form": form,
-        "can_write_sensitive": crm.can_read_sensitive(),
-    }
-    return render(request, "core/contact.html", context)
 
 
 @login_required
@@ -108,3 +110,49 @@ def edit_contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     changes = {name: form.cleaned_data[name] for name in form.changed_data}
     crm.update_contact(contact_id, changes)
     return redirect("contact", contact_id=contact_id)
+
+
+@require_POST
+@login_required
+def add_tag_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """Tag the Contact. A refused tag shows the Contact page again with the reason."""
+    crm = Crm(request.user)
+    form = TagForm(request.POST)
+    tag = save_or_add_errors(form, lambda data: crm.add_tag(contact_id, **data))
+    if tag is None:
+        return _render_contact(request, crm, contact_id, tag_form=form)
+    return redirect("contact", contact_id=contact_id)
+
+
+@require_POST
+@login_required
+def remove_tag_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    Crm(request.user).remove_tag(contact_id, request.POST.get("name", ""))
+    return redirect("contact", contact_id=contact_id)
+
+
+def _render_contact(
+    request: HttpRequest,
+    crm: Crm,
+    contact_id: int,
+    *,
+    note_form: NoteForm | None = None,
+    tag_form: TagForm | None = None,
+) -> HttpResponse:
+    """Show a Contact in its kind's layout, with the forms its panels hold.
+
+    A form passed in is one the user just sent back with errors. Each other form starts empty.
+    """
+    contact = crm.get_contact(contact_id)
+    # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
+    kind = contact.fields.get("kind", Contact.Kind.PERSON)
+    context = {
+        "contact": contact,
+        "sections": arrange(contact, crm.contact_layout(kind)),
+        "tags": crm.contact_tags(contact_id),
+        "relationships": crm.contact_relationships(contact_id),
+        "note_form": note_form or NoteForm(),
+        "tag_form": tag_form or TagForm(),
+        "can_write_sensitive": crm.can_read_sensitive(),
+    }
+    return render(request, "core/contact.html", context)

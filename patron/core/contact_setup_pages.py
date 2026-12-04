@@ -16,8 +16,9 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from patron.core.contact_layout import SectionSpec, offered_items
-from patron.core.crm import Crm, FieldSetting
-from patron.core.form_saving import save_or_add_errors
+from patron.core.contact_setup import FieldSetting
+from patron.core.crm import Crm
+from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.models import Contact
 from patron.core.permissions import ACCESS_MANAGE
 

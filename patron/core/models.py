@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models.functions import Greatest, Least, Lower
 from django.utils import timezone
 
 from patron.core.permissions import refuse_unknown_permissions
@@ -55,6 +56,62 @@ class Contact(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Tag(models.Model):
+    """A label staff put on a Contact to group it, such as "Precinct chair".
+
+    A Contact holds each tag once, whatever its letter case.
+    """
+
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="tags")
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "contact_tags"
+        constraints = [
+            models.UniqueConstraint("contact", Lower("name"), name="uniq_contact_tags_contact_name")
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Relationship(models.Model):
+    """A link between two Contacts: `related_contact` is `contact`'s spouse, employer, and so on.
+
+    Two Contacts hold at most one Relationship of each kind, in either direction.
+    """
+
+    class Kind(models.TextChoices):
+        SPOUSE = "spouse", "Spouse"
+        EMPLOYER = "employer", "Employer"
+        HOUSEHOLD = "household", "Household member"
+
+    # What the related Contact's page calls `contact`, for the kinds that read differently
+    # from that side. Every other kind reads the same from both sides.
+    RECIPROCAL_LABELS = {Kind.EMPLOYER: "Employee"}
+
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    related_contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        db_table = "relationships"
+        constraints = [
+            models.UniqueConstraint(
+                Least("contact", "related_contact"),
+                Greatest("contact", "related_contact"),
+                "kind",
+                name="uniq_relationships_pair_kind",
+                violation_error_message="These Contacts already have this relationship.",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(contact=models.F("related_contact")),
+                name="relationships_not_to_self",
+                violation_error_message="A Contact cannot have a relationship with itself.",
+            ),
+        ]
 
 
 class Note(models.Model):
@@ -167,13 +224,15 @@ class Role(models.Model):
     """A named set of Permissions. A preset Role is a read-only template that Admins clone."""
 
     name = models.CharField(max_length=100, unique=True)
-    permissions = ArrayField(
-        models.CharField(max_length=100),
-        default=list,
-        blank=True,
-        validators=[refuse_unknown_permissions],
-    )
+    permissions = ArrayField(models.CharField(max_length=100), default=list, blank=True)
     is_preset = models.BooleanField(default=False)
+    plugin = models.CharField(
+        max_length=100, blank=True, help_text="The plugin that ships this preset, if any."
+    )
+    # Upgrade notices follow this link from a preset to the Admin's clones of it.
+    cloned_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="clones"
+    )
     requires_two_step = models.BooleanField(
         default=False,
         help_text="Users who hold this Role must set up two-step sign-in before they continue.",
@@ -181,6 +240,18 @@ class Role(models.Model):
 
     class Meta:
         db_table = "roles"
+
+    def clean(self) -> None:
+        """Store the Permissions sorted and once each, and refuse one not in the catalogue.
+
+        The catalogue includes installed plugins' Permissions, so it is read from the database
+        here, when the Role is cleaned.
+        """
+        # A top-level import would be circular: the registry reads `InstalledPlugin`.
+        from patron.core.plugin_registry import permission_catalogue
+
+        self.permissions = sorted(set(self.permissions))
+        refuse_unknown_permissions(self.permissions, permission_catalogue())
 
     def __str__(self) -> str:
         return self.name
@@ -201,6 +272,36 @@ class Group(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class InstalledPlugin(models.Model):
+    """A plugin an Admin installed. A disabled plugin keeps its data but grants nothing.
+
+    A plugin with no row here is not installed, even when its package is present.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    enabled = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "installed_plugins"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Notice(models.Model):
+    """Something an Admin should review, such as a preset Role that gained a Permission."""
+
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    dismissed = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "notices"
+
+    def __str__(self) -> str:
+        return self.message
 
 
 class Invitation(models.Model):

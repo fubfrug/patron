@@ -2,8 +2,8 @@
 
 Changes to `layout_sections` are audited like changes to custom fields (ADR 0007). The
 starting layout shows what the Contact page showed before layouts existed: the core fields
-in one "Details" section, then the notes. The item names below are a snapshot for this
-migration, so the migration means the same thing forever.
+in one "Details" section, then the notes, the tags, and the Relationships. The item names
+below are a snapshot for this migration, so the migration means the same thing forever.
 """
 
 from __future__ import annotations
@@ -45,6 +45,8 @@ STARTING_SECTIONS = [
         ],
     ),
     ("Notes", ["notes"]),
+    ("Tags", ["tags"]),
+    ("Relationships", ["relationships"]),
 ]
 CONTACT_KINDS = ["person", "organization"]
 
@@ -63,7 +65,7 @@ def remove_layouts(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0011_custom_fields")]
+    dependencies = [("core", "0015_custom_fields")]
 
     operations = [
         migrations.CreateModel(
