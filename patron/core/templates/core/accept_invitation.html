@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Create your account · Patron{% endblock %}
+{% block content %}
+  <h1>Create your account</h1>
+  <p>Your username is <strong>{{ email }}</strong>. Choose a password.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Create account</button></p>
+  </form>
+{% endblock %}

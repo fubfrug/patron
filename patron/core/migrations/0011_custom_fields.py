@@ -27,7 +27,7 @@ DETACH_FROM_CUSTOM_FIELDS = (
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0009_sensitive_fields")]
+    dependencies = [("core", "0010_invitations_and_two_step_roles")]
 
     operations = [
         migrations.CreateModel(

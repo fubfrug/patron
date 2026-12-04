@@ -5,7 +5,7 @@
   <p>A Role is a named set of Permissions. Preset Roles are read-only: clone one to change it.</p>
   <ul>
     {% for role in roles %}
-      <li><a href="{% url 'role' role.id %}">{{ role.name }}</a>{% if role.is_preset %} (Preset){% endif %}</li>
+      <li><a href="{% url 'role' role.id %}">{{ role.name }}</a>{% if role.is_preset %} (Preset){% endif %}{% if role.requires_two_step %} (requires two-step sign-in){% endif %}</li>
     {% endfor %}
   </ul>
   <p><a href="{% url 'new_role' %}">Add a Role</a> · <a href="{% url 'groups' %}">Groups</a></p>

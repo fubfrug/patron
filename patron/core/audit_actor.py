@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from django.contrib.auth.models import User
 from django.db import connection, connections, transaction
 
 AUDIT_ACTOR_SETTING = "patron.audit_actor"
@@ -18,6 +19,11 @@ MIGRATION_ACTOR = "system:migrations"
 
 # The named system actor for an operator's management commands, such as `add_group_member`.
 COMMAND_LINE_ACTOR = "system:command-line"
+
+
+def user_actor(user: User) -> str:
+    """Return the audit actor that names a signed-in user, such as `user:42`."""
+    return f"user:{user.pk}"
 
 
 @contextmanager
