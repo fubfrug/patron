@@ -151,8 +151,7 @@ class Crm:
             contact_id=contact_id, kind=kind, related_contact_id=related_contact_id
         )
         with audited_transaction(self._audit_actor):
-            _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
-            _find(Contact.objects.select_for_update(), related_contact_id, ContactNotFoundError)
+            _lock_contacts(contact_id, related_contact_id)
             relationship.full_clean()
             relationship.save()
         return relationship
@@ -250,6 +249,18 @@ def _find[Record: Contact | Relationship | Role | Group](
         return records.get(pk=record_id)
     except records.model.DoesNotExist as error:
         raise not_found(record_id) from error
+
+
+def _lock_contacts(*contact_ids: int) -> None:
+    """Lock the Contacts in id order, so two writes that name them in any order can't deadlock.
+
+    Raises `ContactNotFoundError` for an id that matches no Contact.
+    """
+    locked = Contact.objects.select_for_update().filter(pk__in=contact_ids).order_by("pk")
+    found = set(locked.values_list("pk", flat=True))
+    for contact_id in contact_ids:
+        if contact_id not in found:
+            raise ContactNotFoundError(contact_id)
 
 
 def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
