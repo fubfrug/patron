@@ -1,0 +1,3 @@
+# Copies of ActBlue documentation pages: third-party content, linked by URL instead
+docs/research/sources/ab_*.html
+.DS_Store

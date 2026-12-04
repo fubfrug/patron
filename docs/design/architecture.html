@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patron Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design document for the person who decides and the people who build
+   IDEA a transit map: the core is the trunk line, each plugin is its own coloured line
+   PICTURE the system map first; then the intake lines, the membership timeline, permissions, a Contact page
+   COLOUR white or night ground; blue core, red Donations, amber integrations, green outside services
+   TYPE Figtree 800 for headings, Figtree for text
+   LAYOUT title and summary across the top, the system map full width, then sections each with one diagram */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#121417,#e8eaed);--mute:light-dark(#5a6270,#9aa3b0);--rule:light-dark(#dde1e6,#2a313b);--panel:light-dark(#f4f6f9,#161b22);--blue:#0a5cff;--red:#e6261f;--amber:#ffb400;--green:#00a05a;--blueT:light-dark(#e8f0ff,#0f1d3a);--redT:light-dark(#fdeceb,#2d1413);--amberT:light-dark(#fff6dd,#2b2410);--greenT:light-dark(#e3f6ec,#0f2a1e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-weight:800;font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;max-width:62ch}
+.mute{color:var(--mute)}
+.top{border-top:10px solid var(--blue)}
+.nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;font-weight:600}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:3px solid var(--rule)}
+.nav a:hover,.nav a:focus-visible{border-color:var(--blue)}
+.keys{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 6px;font-size:14px}
+.keys span{display:inline-flex;align-items:center;gap:8px}
+.keys i{width:22px;height:10px;border-radius:5px;display:inline-block}
+.scroll{overflow-x:auto}
+figure{margin:18px 0 0}
+figure svg{display:block;width:100%;height:auto;min-width:760px}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:80ch}
+section+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+svg text{fill:currentColor;font-family:Figtree,system-ui,sans-serif}
+.t{font-size:13px;font-weight:600}
+.h{font-size:15px;font-weight:800}
+.s{font-size:11.5px;fill:var(--mute)}
+.bx{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+.core{fill:var(--blueT);stroke:var(--blue);stroke-width:2}
+.don{fill:var(--redT);stroke:var(--red);stroke-width:2}
+.int{fill:var(--amberT);stroke:var(--amber);stroke-width:2}
+.ext{fill:var(--greenT);stroke:var(--green);stroke-width:1.6;stroke-dasharray:5 4}
+.ln{fill:none;stroke:currentColor;stroke-width:1.4}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.tbl th{font-size:13px;color:var(--mute);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:18px}
+.who{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--rule);padding-bottom:12px}
+.who b{font-size:24px;font-weight:800}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--redT);border:1px solid var(--red);white-space:nowrap}
+.secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+.sec{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.sec h3{font-size:14px;margin:0 0 8px;font-weight:800}
+.f{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0;border-bottom:1px dashed var(--rule)}
+.f:last-child{border:0}
+.f span:first-child{color:var(--mute);display:inline-flex;align-items:center;gap:6px}
+.f span:last-child{text-align:right}
+.d{width:9px;height:9px;border-radius:50%;flex:none}
+.dc{background:var(--blue)}.du{background:var(--ink)}.dp{background:var(--red)}
+.sens{border-color:var(--red)}
+.lock{font-size:12px;color:var(--mute);font-weight:600}
+.open li{margin-bottom:6px}
+@media(max-width:600px){.tbl{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px;flex:none;width:7em}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Patron: a CRM core, with Donations as its first plugin</h1>
+<p class="lede">Contacts, notes, permissions, the audit trail, and the API live in one core. Plugins add everything else. Feature plugins run inside the core. Integration plugins such as ActBlue run in their own containers and reach data only through permissions an Admin grants. Champions Society is one Donation Program that an organization configures. It is not code.</p>
+<nav class="nav scroll" aria-label="Sections">
+<a href="#system">System map</a><a href="#plugins">Two kinds of plugin</a><a href="#intake">How Donations arrive</a><a href="#terms">Membership Terms</a><a href="#access">Permissions</a><a href="#contact">Contact page</a><a href="#phases">Build order</a><a href="#decisions">Decisions</a>
+</nav>
+</div>
+</header>
+
+<section class="band" id="system">
+<div class="wrap">
+<h2>One core process, one feature plugin inside it, integrations outside it</h2>
+<p>An organization runs its own copy with Docker Compose. Donor data never leaves its server unless an integration it installed sends the data out.</p>
+<div class="keys" aria-hidden="true"><span><i style="background:var(--blue)"></i>Core</span><span><i style="background:var(--red)"></i>Feature plugin</span><span><i style="background:var(--amber)"></i>Integration plugin</span><span><i style="background:var(--green)"></i>Outside service</span></div>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1170 500" role="img" aria-label="The Patron core is one Django process that holds core services, the Donations feature plugin, the webhook inbox and the REST API. ActBlue and Square integration plugins run in their own containers and call the REST API. ActBlue posts webhooks to the inbox. The core stores data in PostgreSQL and sends email.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g>
+<rect class="bx" x="20" y="62" width="190" height="56" rx="6"/><text class="t" x="34" y="86">Staff and Admins</text><text class="s" x="34" y="104">browser or phone</text>
+<rect class="ext" x="20" y="152" width="190" height="56" rx="6"/><text class="t" x="34" y="176">OIDC sign-in</text><text class="s" x="34" y="194">Google, Microsoft, Okta</text>
+<rect class="ext" x="20" y="232" width="190" height="56" rx="6"/><text class="t" x="34" y="256">LDAP directory</text><text class="s" x="34" y="274">on-premises accounts</text>
+<rect class="ext" x="20" y="322" width="190" height="56" rx="6"/><text class="t" x="34" y="346">Email (SMTP)</text><text class="s" x="34" y="364">digests and invites</text>
+</g>
+<g>
+<line class="ln" x1="210" y1="90" x2="258" y2="90" marker-end="url(#a1)"/><text class="s" x="234" y="82" text-anchor="middle">HTTPS</text>
+<line class="ln" x1="210" y1="180" x2="258" y2="180" marker-end="url(#a1)"/><text class="s" x="234" y="172" text-anchor="middle">sign-in</text>
+<line class="ln" x1="210" y1="260" x2="258" y2="260" marker-end="url(#a1)"/><text class="s" x="234" y="252" text-anchor="middle">sign-in</text>
+<line class="ln" x1="260" y1="350" x2="212" y2="350" marker-end="url(#a1)"/><text class="s" x="234" y="342" text-anchor="middle">sends</text>
+</g>
+<rect class="core" x="260" y="30" width="500" height="370" rx="10"/>
+<text class="h" x="280" y="56">Patron core</text><text class="s" x="378" y="56">one Django process</text>
+<g>
+<rect class="bx" x="280" y="72" width="140" height="44" rx="5"/><text class="t" x="350" y="98" text-anchor="middle">Contacts + matching</text>
+<rect class="bx" x="440" y="72" width="140" height="44" rx="5"/><text class="t" x="510" y="98" text-anchor="middle">Notes + custom fields</text>
+<rect class="bx" x="600" y="72" width="140" height="44" rx="5"/><text class="t" x="670" y="98" text-anchor="middle">Permissions + Groups</text>
+<rect class="bx" x="280" y="128" width="140" height="44" rx="5"/><text class="t" x="350" y="154" text-anchor="middle">Audit trail</text>
+<rect class="bx" x="440" y="128" width="140" height="44" rx="5"/><text class="t" x="510" y="154" text-anchor="middle">CSV import</text>
+<rect class="bx" x="600" y="128" width="140" height="44" rx="5"/><text class="t" x="670" y="154" text-anchor="middle">Scheduled digests</text>
+</g>
+<rect class="don" x="280" y="196" width="300" height="184" rx="8"/>
+<text class="h" x="298" y="222">Donations</text><text class="s" x="384" y="222">Feature plugin, in-process</text>
+<text class="t" x="298" y="252">Donations and Deposit batches</text>
+<text class="t" x="298" y="276">Donation Programs and Memberships</text>
+<text class="t" x="298" y="300">Reporting profiles and Rule years</text>
+<text class="t" x="298" y="324">TEC export and PTY-CORP list</text>
+<text class="s" x="298" y="364">calls core service interfaces only</text>
+<rect class="bx" x="600" y="196" width="140" height="80" rx="5"/><text class="t" x="670" y="230" text-anchor="middle">Webhook inbox</text><text class="s" x="670" y="250" text-anchor="middle">raw payloads kept</text>
+<rect class="bx" x="600" y="296" width="140" height="84" rx="5"/><text class="t" x="670" y="332" text-anchor="middle">REST API</text><text class="s" x="670" y="352" text-anchor="middle">token + Permissions</text>
+<rect class="bx" x="410" y="430" width="200" height="52" rx="6"/><text class="t" x="510" y="452" text-anchor="middle">PostgreSQL</text><text class="s" x="510" y="470" text-anchor="middle">nightly encrypted backup</text>
+<line class="ln" x1="510" y1="400" x2="510" y2="428" marker-end="url(#a1)"/>
+<rect class="int" x="815" y="200" width="150" height="70" rx="8"/><text class="t" x="890" y="230" text-anchor="middle">ActBlue plugin</text><text class="s" x="890" y="250" text-anchor="middle">own container</text>
+<rect class="int" x="815" y="320" width="150" height="70" rx="8"/><text class="t" x="890" y="350" text-anchor="middle">Square plugin</text><text class="s" x="890" y="370" text-anchor="middle">own container</text>
+<rect class="ext" x="1020" y="200" width="130" height="70" rx="8"/><text class="t" x="1085" y="230" text-anchor="middle">ActBlue</text><text class="s" x="1085" y="250" text-anchor="middle">outside service</text>
+<rect class="ext" x="1020" y="320" width="130" height="70" rx="8"/><text class="t" x="1085" y="350" text-anchor="middle">Square</text><text class="s" x="1085" y="370" text-anchor="middle">outside service</text>
+<path class="ln" d="M1085,200 V170 H785 V236 H742" marker-end="url(#a1)"/><text class="s" x="935" y="162" text-anchor="middle">webhooks (POST)</text>
+<path class="ln" d="M815,250 H795 V318 H742" marker-end="url(#a1)"/>
+<line class="ln" x1="815" y1="355" x2="742" y2="355" marker-end="url(#a1)"/><text class="s" x="779" y="377" text-anchor="middle">API calls</text>
+<line class="ln" x1="965" y1="235" x2="1018" y2="235" marker-end="url(#a1)"/><text class="s" x="992" y="227" text-anchor="middle">CSV pull</text>
+<line class="ln" x1="965" y1="355" x2="1018" y2="355" marker-end="url(#a1)"/><text class="s" x="992" y="347" text-anchor="middle">polls</text>
+</svg>
+<figcaption>Integration plugins never touch the database. The ActBlue plugin reads its Webhook inbox and creates Donations through the REST API, with a Service account token. The nightly CSV pull corrects anything the webhooks missed.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="plugins">
+<div class="wrap">
+<h2>Feature plugins are trusted; Integration plugins are contained</h2>
+<p>A Feature plugin adds records and screens, and it must work with no integration connected. An Integration plugin connects one outside service. Each plugin declares itself in a <code>plugin.toml</code> manifest and builds against a versioned Plugin contract.</p>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Left: the core and the Donations feature plugin share one process; Donations calls the core's service interface, and direct table reads are blocked by import-linter. Right: the ActBlue integration plugin runs in its own container and reaches the core only through the REST API, which checks Permissions.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text class="h" x="20" y="24">Feature plugin</text>
+<rect x="20" y="40" width="440" height="220" rx="10" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+<text class="s" x="36" y="62">one Django process</text>
+<rect class="core" x="40" y="80" width="150" height="120" rx="8"/><text class="t" x="115" y="130" text-anchor="middle">Core</text><text class="s" x="115" y="148" text-anchor="middle">Contacts, Notes</text>
+<rect class="don" x="290" y="80" width="150" height="120" rx="8"/><text class="t" x="365" y="130" text-anchor="middle">Donations</text><text class="s" x="365" y="148" text-anchor="middle">its own tables</text>
+<line class="ln" x1="290" y1="112" x2="192" y2="112" marker-end="url(#a2)"/><text class="s" x="240" y="104" text-anchor="middle">service interface</text>
+<line class="ln" x1="290" y1="172" x2="192" y2="172" stroke-dasharray="4 4"/>
+<path d="M232,164 l16,16 M248,164 l-16,16" stroke="var(--red)" stroke-width="3"/>
+<text class="s" x="240" y="196" text-anchor="middle">direct table reads blocked</text>
+<text class="s" x="36" y="246">Full access. Admins see a warning for third-party ones. AGPL-compatible license.</text>
+<text class="h" x="520" y="24">Integration plugin</text>
+<rect class="int" x="520" y="90" width="150" height="110" rx="8"/><text class="t" x="595" y="138" text-anchor="middle">ActBlue plugin</text><text class="s" x="595" y="156" text-anchor="middle">own container</text>
+<rect class="bx" x="760" y="90" width="96" height="110" rx="6"/><text class="t" x="808" y="138" text-anchor="middle">REST API</text><text class="s" x="808" y="156" text-anchor="middle">checks each</text><text class="s" x="808" y="170" text-anchor="middle">Permission</text>
+<rect class="core" x="880" y="90" width="100" height="110" rx="8"/><text class="t" x="930" y="138" text-anchor="middle">Core +</text><text class="t" x="930" y="156" text-anchor="middle">Donations</text>
+<line class="ln" x1="670" y1="145" x2="758" y2="145" marker-end="url(#a2)"/><text class="s" x="714" y="128" text-anchor="middle">Service</text><text class="s" x="714" y="140" text-anchor="middle">account token</text>
+<line class="ln" x1="856" y1="145" x2="878" y2="145" marker-end="url(#a2)"/>
+<text class="s" x="520" y="246">Only what the Admin approved at install. Webhook inbox only if the manifest asks.</text>
+<text class="s" x="520" y="264">Any license. Must handle "permission denied" without crashing.</text>
+</svg>
+<figcaption>Python in the same process can reach any table, so only an out-of-process plugin makes Permissions an enforced limit. For Feature plugins, import-linter checks the boundary in CI.</figcaption>
+</figure></div>
+<table class="tbl stack" style="margin-top:22px">
+<thead><tr><th>Manifest field</th><th>What it declares</th><th>ActBlue example</th></tr></thead>
+<tbody>
+<tr><td data-l="Field"><code>type</code>, <code>contract</code></td><td data-l="Declares">Feature or integration; Plugin contract versions it supports</td><td data-l="Example"><code>integration</code>, <code>&gt;=1.0,&lt;2.0</code></td></tr>
+<tr><td data-l="Field"><code>requires</code></td><td data-l="Declares">Feature plugins it depends on</td><td data-l="Example"><code>donations&gt;=1.0</code></td></tr>
+<tr><td data-l="Field"><code>permissions</code></td><td data-l="Declares">What the Admin approves at install</td><td data-l="Example"><code>core:contact.create</code>, <code>donations:donation.create</code></td></tr>
+<tr><td data-l="Field"><code>webhook_inbox</code></td><td data-l="Declares">Optional; how senders authenticate</td><td data-l="Example"><code>{ auth = "basic" }</code></td></tr>
+<tr><td data-l="Field"><code>settings</code></td><td data-l="Declares">Fields; secrets are stored encrypted and write-only</td><td data-l="Example"><code>client_uuid</code>, <code>client_secret</code></td></tr>
+<tr><td data-l="Field"><code>retention_notice</code></td><td data-l="Declares">Warning shown before an Admin removes it</td><td data-l="Example">Contribution records may be legally required</td></tr>
+</tbody></table>
+</div>
+</section>
+
+<section class="band" id="intake">
+<div class="wrap">
+<h2>Three ways in, one matching station, two ways out</h2>
+<p>Every Donation, whatever its Payment method, goes through the core's Contact matching. A match is automatic only on an exact email. Name with ZIP or phone becomes a Suggested match for staff to confirm.</p>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1000 320" role="img" aria-label="ActBlue, hand entry, and Square lines merge at Contact matching, become a recorded Donation, then split to Memberships and the Renewal digest, and to the comptroller report and TEC export.">
+<g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M60,60 H400 L490,150 H520" stroke="var(--amber)"/>
+<path d="M60,150 H520" stroke="var(--blue)"/>
+<path d="M60,250 H400 L500,150" stroke="var(--green)"/>
+<path d="M520,150 H700" stroke="currentColor"/>
+<path d="M700,150 L790,60 H960" stroke="var(--red)"/>
+<path d="M700,150 L790,240 H960" stroke="currentColor" opacity=".55"/>
+</g>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="3">
+<circle cx="80" cy="60" r="9"/><circle cx="230" cy="60" r="9"/><circle cx="380" cy="60" r="9"/>
+<circle cx="80" cy="150" r="9"/><circle cx="230" cy="150" r="9"/>
+<circle cx="80" cy="250" r="9"/><circle cx="230" cy="250" r="9"/><circle cx="380" cy="250" r="9"/>
+<rect x="520" y="134" width="44" height="32" rx="16"/>
+<circle cx="680" cy="150" r="9"/>
+<circle cx="820" cy="60" r="9"/><circle cx="930" cy="60" r="9"/>
+<circle cx="820" cy="240" r="9"/><circle cx="930" cy="240" r="9"/>
+</g>
+<g text-anchor="middle">
+<text class="t" x="80" y="38">ActBlue</text><text class="t" x="230" y="38">Webhook inbox</text><text class="t" x="380" y="38">ActBlue plugin</text>
+<text class="t" x="80" y="180">Check or cash</text><text class="t" x="230" y="180">Deposit batch</text>
+<text class="t" x="80" y="280">Square tap</text><text class="t" x="230" y="280">Square plugin</text><text class="t" x="380" y="280">Unassigned payment</text>
+<text class="s" x="380" y="298">staff attach a Donor</text>
+<text class="h" x="542" y="194">Contact matching</text>
+<text class="t" x="680" y="128">Donation</text>
+<text class="t" x="820" y="38">Membership</text><text class="t" x="930" y="38">Renewal digest</text>
+<text class="t" x="820" y="270">Comptroller report</text><text class="t" x="930" y="290">TEC CSV, PTY-CORP</text>
+</g>
+</svg>
+<figcaption>ActBlue: webhooks arrive within seconds. A nightly CSV pull rechecks the past 7 days, keyed on <code>lineitemId</code>. Square tap payments rarely carry a name, so they wait as Unassigned payments. Corporate or labor Donations skip Memberships and go to the PTY-CORP list, not Schedule A1.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="terms">
+<div class="wrap">
+<h2>A Term runs 12 months from the qualifying Donation</h2>
+<p>These are the Champions Society settings. Every Donation Program sets its own Term length, Grace period, early-renewal rule, and upgrade rule.</p>
+<div class="scroll"><figure>
+<svg id="tl" viewBox="0 0 1000 250" role="img" aria-label="Timeline from March 2026 to May 2027. A lump-sum Term runs March 10 to March 9 and enters the Renewal digest in its last 30 days. An early renewal in January moves the end date to March 9, 2028. A monthly donor who misses two payments in a row is flagged at risk after the Grace period."></svg>
+<figcaption>Early renewal adds 12 months to the current end date, so the member loses no time. A mid-Term upgrade raises the Level at once and keeps the end date. A canceled recurring Donation puts the Membership in the Renewal digest at once.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="access">
+<div class="wrap">
+<h2>Permissions reach people only through Roles and Groups</h2>
+<p>Permissions are named <code>plugin:resource.action</code> and are allow-only. Plugins ship preset Roles as read-only templates. Admins clone them to customize. LDAP and OIDC directory groups map onto Groups. Each field is Standard or Sensitive, and reading Sensitive fields is its own Permission.</p>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1000 310" role="img" aria-label="Six Permissions feed four Roles; three Roles are held by Groups; each Group holds one member. The Comptroller preset is a template, and the organization assigns its clone.">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g class="h"><text x="20" y="28">Permissions</text><text x="340" y="28">Roles</text><text x="600" y="28">Groups</text><text x="830" y="28">Members</text></g>
+<g id="perm"></g>
+<g id="edges" opacity=".45"></g>
+<rect class="bx" x="340" y="44" width="200" height="46" rx="6"/><text class="t" x="352" y="64">Staff</text><text class="s" x="352" y="80">preset</text>
+<rect class="bx" x="340" y="106" width="200" height="46" rx="6" stroke-dasharray="5 4"/><text class="t" x="352" y="126">Comptroller</text><text class="s" x="352" y="142">preset template, not assigned</text>
+<rect class="don" x="340" y="168" width="200" height="46" rx="6"/><text class="t" x="352" y="188">Comptroller (ours)</text><text class="s" x="352" y="204">Admin's clone</text>
+<rect class="int" x="340" y="230" width="200" height="46" rx="6"/><text class="t" x="352" y="250">ActBlue grant</text><text class="s" x="352" y="266">from its manifest</text>
+<rect class="bx" x="600" y="44" width="170" height="46" rx="6"/><text class="t" x="612" y="72">Office staff</text>
+<rect class="bx" x="600" y="168" width="170" height="46" rx="6"/><text class="t" x="612" y="196">Finance</text>
+<rect class="bx" x="600" y="230" width="170" height="46" rx="6"/><text class="t" x="612" y="258">ActBlue integration</text>
+<rect class="bx" x="830" y="44" width="150" height="46" rx="6"/><text class="t" x="842" y="64">Sam</text><text class="s" x="842" y="80">user</text>
+<rect class="bx" x="830" y="168" width="150" height="46" rx="6"/><text class="t" x="842" y="188">Pat</text><text class="s" x="842" y="204">user, the comptroller</text>
+<rect class="bx" x="830" y="230" width="150" height="46" rx="6"/><text class="t" x="842" y="250">actblue</text><text class="s" x="842" y="266">Service account</text>
+<g class="ln"><line x1="600" y1="67" x2="542" y2="67" marker-end="url(#a3)"/><line x1="600" y1="191" x2="542" y2="191" marker-end="url(#a3)"/><line x1="600" y1="253" x2="542" y2="253" marker-end="url(#a3)"/>
+<line x1="830" y1="67" x2="772" y2="67" marker-end="url(#a3)"/><line x1="830" y1="191" x2="772" y2="191" marker-end="url(#a3)"/><line x1="830" y1="253" x2="772" y2="253" marker-end="url(#a3)"/></g>
+<text class="s" x="600" y="300">LDAP or OIDC groups can map here</text>
+</svg>
+<figcaption>Sample names. Sam sees personal notes through Staff. Pat, the comptroller, sees Donations and reports but no Sensitive fields. The ActBlue Service account can create Contacts and Donations, and nothing else.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="contact">
+<div class="wrap two">
+<div>
+<h2>Admins arrange the Contact page</h2>
+<p>Core fields, custom fields, and plugin fields mix freely in sections the Admin names and orders. Each Contact type, person or organization, has its own layout. A plugin only offers fields; nothing shows until an Admin places it.</p>
+<p>Layout decides where a field sits. Permissions decide who sees it. A Sensitive section is hidden from anyone without the Permission, whatever the layout says.</p>
+<div class="keys"><span><i class="d dc"></i>core field</span><span><i class="d du"></i>custom field</span><span><i class="d dp"></i>Donations plugin field</span></div>
+<p class="mute" style="font-size:14px">Sample person. The coloured dots are for this explanation only.</p>
+</div>
+<div class="card" aria-label="Sample Contact page">
+<div class="who"><div><b>Maria Ortega</b><div class="mute">Address as "Judge Ortega"</div></div><span class="pill">Champions Society · Gold · ends Mar 9, 2027</span></div>
+<div class="secs">
+<div class="sec sens"><h3>Before you talk <span class="lock">Sensitive</span></h3>
+<div class="f"><span><i class="d dc"></i>Note, Oct 2 (Reyne)</span><span>Loves talking about manatees</span></div>
+<div class="f"><span><i class="d dc"></i>Note, Aug 14 (Sam)</span><span>Avoid mentioning her ex-spouse</span></div>
+<div class="f"><span><i class="d du"></i>Preferred staff contact</span><span>Reyne</span></div></div>
+<div class="sec"><h3>Membership and Perks</h3>
+<div class="f"><span><i class="d dp"></i>Level</span><span>Gold</span></div>
+<div class="f"><span><i class="d dp"></i>Event tickets</span><span>Delivered Apr 2</span></div>
+<div class="f"><span><i class="d dp"></i>Thank-you gift</span><span>Not yet</span></div></div>
+<div class="sec"><h3>Reach her</h3>
+<div class="f"><span><i class="d dc"></i>Prefers</span><span>Text, then email</span></div>
+<div class="f"><span><i class="d dc"></i>Phone</span><span>817-555-0142</span></div>
+<div class="f"><span><i class="d du"></i>Precinct</span><span>1043</span></div></div>
+<div class="sec"><h3>Giving</h3>
+<div class="f"><span><i class="d dp"></i>Mar 10, 2026</span><span>$1,200 · check</span></div>
+<div class="f"><span><i class="d dp"></i>Occupation</span><span>Judge</span></div>
+<div class="f"><span><i class="d dp"></i>Lifetime</span><span>$4,850</span></div></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="phases">
+<div class="wrap">
+<h2>Build order: replace the sheet first, then automate</h2>
+<div class="scroll"><figure>
+<svg id="ph" viewBox="0 0 1000 170" role="img" aria-label="Six build phases along one line: core, Donations plugin, Donation Programs, ActBlue plugin, reporting, Square plugin."></svg>
+<figcaption>Phase 1 retires the Google Sheet through the CSV importer, with a dry run before anything is written. If the comptroller needs reports before ActBlue, swap phases 4 and 5.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="decisions">
+<div class="wrap">
+<h2>Decisions on record</h2>
+<table class="tbl stack">
+<thead><tr><th>Area</th><th>Decision</th></tr></thead>
+<tbody id="dec"></tbody>
+</table>
+<h2 style="margin-top:36px">Still open</h2>
+<ul class="open">
+<li>Column names from the current Google Sheet, to test the import mapping step.</li>
+<li>For counsel: whether a cash cap applies to a county executive committee; which Rule year governs a report that spans January 1.</li>
+<li>A long-term name more general than Patron.</li>
+</ul>
+</div>
+</section>
+
+<script>
+{
+const NS = 'http://www.w3.org/2000/svg';
+const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+const timeline = document.getElementById('tl');
+const monthNames = ['Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr','May'];
+const left = 200, monthWidth = 52, dayTen = 15;
+const monthX = index => left + index * monthWidth;
+let tl = '';
+monthNames.forEach((name, index) => {
+  tl += `<line x1="${monthX(index)}" y1="38" x2="${monthX(index)}" y2="230" stroke="var(--rule)"/>`;
+  tl += `<text class="s" x="${monthX(index) + 26}" y="30" text-anchor="middle">${name}</text>`;
+});
+tl += `<text class="s" x="${monthX(10) + 2}" y="14">2027</text>`;
+const rowLabel = (y, title, sub) => `<text class="t" x="20" y="${y - 2}">${title}</text><text class="s" x="20" y="${y + 14}">${sub}</text>`;
+const start = monthX(0) + dayTen, end = monthX(12) + dayTen;
+tl += rowLabel(70, 'Lump sum', '$1,200 on Mar 10');
+tl += `<rect x="${start}" y="61" width="${end - start}" height="18" rx="4" fill="var(--red)"/>`;
+tl += `<rect x="${end - monthWidth}" y="56" width="${monthWidth}" height="28" rx="4" fill="var(--amber)" opacity=".85"/>`;
+tl += `<text class="s" x="${end - monthWidth / 2}" y="100" text-anchor="middle">in digest, last 30 days</text>`;
+tl += `<text class="t" x="${end + 8}" y="75">Term ends Mar 9</text>`;
+tl += rowLabel(140, 'Early renewal', 'gives again in January');
+tl += `<rect x="${start}" y="131" width="${end - start}" height="18" rx="4" fill="var(--red)"/>`;
+tl += `<rect x="${end}" y="131" width="${980 - end}" height="18" fill="var(--red)" opacity=".35"/>`;
+tl += `<circle cx="${monthX(10) + dayTen}" cy="140" r="8" fill="var(--bg)" stroke="currentColor" stroke-width="3"/>`;
+tl += `<text class="s" x="${monthX(10) + dayTen}" y="168" text-anchor="middle">renews early</text>`;
+tl += `<text class="s" x="${end + 8}" y="124">end moves to Mar 9, 2028</text>`;
+tl += rowLabel(205, 'Monthly', '$100 a month, Grace period 1');
+const missed = [4, 5];
+for (let index = 0; index < 15; index++) {
+  const cx = monthX(index) + dayTen;
+  const isMissed = missed.includes(index);
+  tl += `<circle cx="${cx}" cy="205" r="7" fill="${isMissed ? 'var(--bg)' : 'var(--red)'}" stroke="${isMissed ? 'currentColor' : 'var(--red)'}" stroke-width="2"/>`;
+}
+tl += `<text class="s" x="${monthX(4) + dayTen + 8}" y="188" text-anchor="end">missed, within grace</text>`;
+tl += `<rect x="${monthX(5) + dayTen - 11}" y="194" width="22" height="22" rx="4" fill="none" stroke="var(--amber)" stroke-width="3"/>`;
+tl += `<text class="s" x="${monthX(5) + dayTen + 16}" y="236">at risk: listed in the Renewal digest</text>`;
+timeline.innerHTML = tl;
+
+const permissions = ['core:contact.read','core:contact.read_sensitive','core:contact.create','donations:donation.create','donations:donation.read','donations:report.export'];
+const permY = index => 44 + index * 42;
+document.getElementById('perm').innerHTML = permissions.map((name, index) =>
+  `<rect class="bx" x="20" y="${permY(index)}" width="250" height="30" rx="15"/><text class="s" x="34" y="${permY(index) + 19}" style="fill:currentColor">${esc(name)}</text>`).join('');
+const roleY = [67, 129, 191, 253];
+const grants = [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[5,1],[0,2],[4,2],[5,2],[2,3],[3,3]];
+document.getElementById('edges').innerHTML = grants.map(([perm, role]) =>
+  `<line x1="270" y1="${permY(perm) + 15}" x2="340" y2="${roleY[role]}" stroke="currentColor" stroke-width="1.2"/>`).join('');
+
+const phases = [['Core','Contacts, logins, audit, import'],['Donations','Donations, batches, refunds'],['Programs','Memberships, digest'],['ActBlue','webhooks + nightly CSV'],['Reporting','TEC CSV, PTY-CORP'],['Square','Unassigned payments']];
+const colours = ['var(--blue)','var(--red)','var(--red)','var(--amber)','currentColor','var(--amber)'];
+const stationX = index => 80 + index * 168;
+let ph = `<path d="M${stationX(0)},50 H${stationX(5)}" stroke="currentColor" stroke-width="8" stroke-linecap="round" opacity=".2"/>`;
+phases.forEach(([title, detail], index) => {
+  const x = stationX(index);
+  ph += `<circle cx="${x}" cy="50" r="16" fill="var(--bg)" stroke="${colours[index]}" stroke-width="6"/>`;
+  ph += `<text class="t" x="${x}" y="55" text-anchor="middle">${index + 1}</text>`;
+  ph += `<text class="h" x="${x}" y="98" text-anchor="middle">${esc(title)}</text>`;
+  ph += `<text class="s" x="${x}" y="118" text-anchor="middle">${esc(detail)}</text>`;
+});
+document.getElementById('ph').innerHTML = ph;
+
+const decisions = [
+  ['Build or buy','Build, open source under AGPL-3.0; each organization self-hosts with Docker Compose'],
+  ['Shape','A CRM core plus plugins: Feature plugins in-process, Integration plugins in their own containers through the REST API'],
+  ['Stack','Python, Django, PostgreSQL; versioned Docker images; migrations run on start; backup before each upgrade'],
+  ['Scope','All Contacts and all Donations; a Donor is a Contact with Donations; Memberships are computed, never typed in'],
+  ['Donation Programs','Configurable Levels, qualifying rules, Term, Grace period, renewal and upgrade rules, Perks; one Donation can count toward several'],
+  ['Sign-in','Local accounts with optional two-step sign-in that Admins can require per Role; OIDC; LDAP with group mapping'],
+  ['Access','Permission, then Role, then Group; allow-only; Standard or Sensitive fields; preset Roles are cloneable templates'],
+  ['API','REST with OpenAPI; tokens expire after 90 days by default, Admins can extend to never'],
+  ['Compliance','Texas Ethics Commission Form CEC first, as a Reporting profile with dated Rule years; the comptroller can pick the Rule year'],
+  ['Records','Donations are voided, never deleted; full audit trail; a Contact erasure keeps only what the law requires'],
+  ['Plugins','plugin.toml manifest; versioned Plugin contract; merge and erase handlers required; removal allowed after a retention warning']
+];
+document.getElementById('dec').innerHTML = decisions.map(([area, text]) =>
+  `<tr><td data-l="Area"><b>${esc(area)}</b></td><td data-l="Decision">${esc(text)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

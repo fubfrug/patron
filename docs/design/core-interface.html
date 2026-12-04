@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patron Core Interface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review that ends in a recommendation
+   IDEA the transit map again: callers on the left, the seam as the platform, the implementation behind it
+   PICTURE four seam drawings drawn to the same scale, so interface size is visible at a glance; then the hybrid
+   COLOUR same as the architecture page: blue core, red Donations, amber integrations
+   TYPE Figtree 800 headings, Figtree text, monospace only for code
+   LAYOUT verdict and the four drawings in a 2x2 grid first; comparison table; hybrid diagram; code; phases */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#121417,#e8eaed);--mute:light-dark(#5a6270,#9aa3b0);--rule:light-dark(#dde1e6,#2a313b);--panel:light-dark(#f4f6f9,#161b22);--blue:#0a5cff;--red:#e6261f;--amber:#ffb400;--green:#00a05a;--blueT:light-dark(#e8f0ff,#0f1d3a);--redT:light-dark(#fdeceb,#2d1413);--amberT:light-dark(#fff6dd,#2b2410);--greenT:light-dark(#e3f6ec,#0f2a1e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.6vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-weight:800;font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 10px;text-wrap:balance}
+h3{font-weight:800;font-size:19px;margin:0 0 4px}
+p{max-width:72ch;margin:0 0 12px}
+.lede{font-size:18px;max-width:66ch}
+.mute{color:var(--mute)}
+.top{border-top:10px solid var(--blue)}
+section+section{border-top:1px solid var(--rule)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:22px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--rule);border-radius:10px;padding:16px;background:var(--bg)}
+.card.win{border:2px solid var(--blue)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;border:1px solid var(--rule);margin-left:6px;white-space:nowrap}
+.card svg{display:block;width:100%;height:auto;margin:10px 0}
+.verdict{font-size:15px;margin:0}
+.scroll{overflow-x:auto}
+figure{margin:18px 0 0}
+figure>svg{display:block;width:100%;height:auto;min-width:820px}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;max-width:80ch}
+svg text{fill:currentColor;font-family:Figtree,system-ui,sans-serif}
+.t{font-size:13px;font-weight:600}
+.h{font-size:15px;font-weight:800}
+.s{font-size:11.5px;fill:var(--mute)}
+.c{font-size:12px;font-family:ui-monospace,Menlo,monospace}
+.bx{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+.core{fill:var(--blueT);stroke:var(--blue);stroke-width:2}
+.don{fill:var(--redT);stroke:var(--red);stroke-width:2}
+.int{fill:var(--amberT);stroke:var(--amber);stroke-width:2}
+.imp{fill:var(--panel);stroke:var(--rule);stroke-width:1.2}
+.ln{fill:none;stroke:currentColor;stroke-width:1.4}
+.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.tbl th,.tbl td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.tbl thead th{font-size:13px;color:var(--mute);font-weight:600}
+.tbl tbody th{font-weight:600;width:18%}
+.good{color:var(--green);font-weight:600}
+.bad{color:var(--red);font-weight:600}
+pre{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;font:13px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto;margin:10px 0 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+ol.q li{margin-bottom:10px;max-width:80ch}
+@media(max-width:600px){.tbl{font-size:13px}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Typed core verbs, one hidden pipeline, Commands only for plugin operations</h1>
+<p class="lede">Four agents each designed the core's interface under a different constraint. None of the four wins outright. The recommendation is a hybrid. The typed <code>Crm</code> port from the ports-and-adapters design is what callers use. Behind it sits one pipeline that every write passes through: Permission check, transaction, audit trigger, and redaction. A plugin adds its operations, reads and writes alike, as registered <code>Command</code> classes. This idea comes from the minimal design, and it lets each plugin operation reach the REST API with no new view code. The audit rows also serve as Events that plugins will pull later, so no message broker is needed.</p>
+<p class="mute">Each drawing below uses the same scale. The blue column is the interface a caller must learn, so a taller column means more to learn.</p>
+<div class="grid" id="designs"></div>
+</div>
+</header>
+
+<section class="band" id="compare">
+<div class="wrap">
+<h2>Where each design is deep, and where it leaks</h2>
+<div class="scroll">
+<table class="tbl">
+<thead><tr><th></th><th>A. Minimal</th><th>B. Flexible</th><th>C. Common caller</th><th>D. Ports and adapters</th></tr></thead>
+<tbody id="cmp"></tbody>
+</table>
+</div>
+<p style="margin-top:16px">Every design agreed on four points, so the recommendation takes them as given:</p>
+<ul>
+<li><code>find_or_suggest</code> always returns a Contact. It returns one of three outcomes: matched, created, or suggested.</li>
+<li>Merge and erase lock rows in id order. They run plugin handlers in <code>requires</code> order and roll back together if any handler fails.</li>
+<li>LDAP and OIDC sit behind the implementation as outgoing ports, not on the caller seam.</li>
+<li>Support for the previous contract version is a rule, not code, until version 2 exists.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="hybrid">
+<div class="wrap">
+<h2>The hybrid: two doors, one pipeline</h2>
+<p>Callers learn one of two doors. Core verbs are typed methods on <code>Crm</code>. Plugin operations are <code>Command</code> classes. Both doors lead into the same pipeline, so the Permission check, audit, and redaction live in one place. That is locality: fix the pipeline once, and it is fixed for every caller.</p>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1100 430" role="img" aria-label="Core views, Donations, and REST API views call the typed Crm port or perform a registered Command. Both feed one pipeline: Permission check, validate, transaction with audit actor, handler, plugin merge and erase handlers, redact Sensitive fields. PostgreSQL triggers enforce the audit. The ActBlue plugin reaches the REST API views through the HttpCrm adapter.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text class="h" x="20" y="24">Callers</text><text class="h" x="560" y="24">The seam</text><text class="h" x="800" y="24">Behind the seam</text>
+<rect class="bx" x="20" y="44" width="160" height="52" rx="6"/><text class="t" x="34" y="66">Core views</text><text class="s" x="34" y="84">contact page, import</text>
+<rect class="don" x="20" y="140" width="160" height="52" rx="6"/><text class="t" x="34" y="162">Donations</text><text class="s" x="34" y="180">Feature plugin</text>
+<rect class="int" x="20" y="262" width="300" height="80" rx="8"/><text class="t" x="34" y="284">ActBlue plugin</text><text class="s" x="34" y="300">own container</text>
+<rect class="bx" x="170" y="296" width="130" height="34" rx="5"/><text class="c" x="235" y="318" text-anchor="middle">HttpCrm</text>
+<rect class="bx" x="380" y="282" width="140" height="52" rx="6"/><text class="t" x="394" y="304">REST API views</text><text class="s" x="394" y="322">token to Actor</text>
+<line class="ln" x1="300" y1="313" x2="378" y2="313" marker-end="url(#ah)"/><text class="s" x="340" y="305" text-anchor="middle">HTTPS</text>
+<rect class="core" x="560" y="40" width="200" height="210" rx="8"/>
+<text class="c" x="574" y="62" style="font-weight:700">Crm = crm_for(actor)</text>
+<g id="verbs"></g>
+<rect class="core" x="560" y="262" width="200" height="80" rx="8"/>
+<text class="c" x="574" y="284" style="font-weight:700">perform(actor, command)</text>
+<text class="c" x="574" y="304">register(plugin)</text>
+<text class="s" x="574" y="326">plugin reads and writes</text>
+<path class="ln" d="M180,70 H558" marker-end="url(#ah)"/>
+<path class="ln" d="M180,160 H558" marker-end="url(#ah)"/>
+<path class="ln" d="M180,184 H545 V272 H558" marker-end="url(#ah)"/>
+<path class="ln" d="M520,296 H535 V210 H558" marker-end="url(#ah)"/>
+<path class="ln" d="M520,316 H558" marker-end="url(#ah)"/>
+<rect class="imp" x="800" y="40" width="280" height="302" rx="8"/>
+<g id="pipe"></g>
+<path class="ln" d="M760,138 H798" marker-end="url(#ah)"/>
+<path class="ln" d="M760,299 H780 V240 H798" marker-end="url(#ah)"/>
+<rect class="bx" x="840" y="372" width="200" height="48" rx="6"/><text class="t" x="940" y="392" text-anchor="middle">PostgreSQL</text><text class="s" x="940" y="410" text-anchor="middle">audit triggers refuse unattributed writes</text>
+<line class="ln" x1="940" y1="342" x2="940" y2="370" marker-end="url(#ah)"/>
+<text class="s" x="20" y="380">In tests, ActBlue uses crm_for(service_account) in-process,</text>
+<text class="s" x="20" y="396">or HttpCrm over WSGITransport. One contract test suite runs both adapters.</text>
+</svg>
+<figcaption>A read runs steps 1, 4, and 7, and writes no audit row. The pipeline is an internal seam: its own tests use it, but callers never see it. <code>Crm</code> becomes a real seam with two adapters in phase 4, when <code>HttpCrm</code> arrives. Until then it is a plain class.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="events">
+<div class="wrap">
+<h2>Reads and Events: plugins pull data, and nothing skips the pipeline</h2>
+<p>An Integration plugin can read anything its Permissions allow, but only over HTTP. A read takes a shorter route through the pipeline: check the Permission, run the handler, then hide Sensitive fields. The audit triggers write one row for each committed change, and that row is also an Event. When the first subscriber exists, plugins will pull Events the same way ActBlue reads its Webhook inbox. No message broker is needed.</p>
+<div class="scroll"><figure>
+<svg viewBox="0 0 1100 330" role="img" aria-label="A write commits its change and an Event row in one PostgreSQL transaction. After commit, Feature plugin handlers run, and Integration plugins pull Events over HTTP with read_events, starting from a saved cursor. A relay to NATS or Kafka is possible but not planned. A read goes through the pipeline's Permission check and Sensitive-field filtering.">
+<defs><marker id="ev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<text class="h" x="20" y="24">Write path</text>
+<rect class="bx" x="20" y="44" width="170" height="52" rx="6"/><text class="t" x="34" y="66">Any write</text><text class="s" x="34" y="84">Crm method or Command</text>
+<rect class="core" x="240" y="44" width="170" height="52" rx="6"/><text class="t" x="254" y="66">Pipeline</text><text class="s" x="254" y="84">sets the audit actor</text>
+<rect class="imp" x="460" y="30" width="260" height="140" rx="8"/><text class="t" x="476" y="54">PostgreSQL, one transaction</text>
+<rect class="bx" x="476" y="68" width="110" height="40" rx="5"/><text class="t" x="531" y="93" text-anchor="middle">the change</text>
+<rect class="core" x="596" y="68" width="110" height="40" rx="5"/><text class="t" x="651" y="93" text-anchor="middle">Event row</text>
+<text class="s" x="476" y="132">type, Contact id, sequence number</text>
+<text class="s" x="476" y="150">written by trigger; no actor, no write</text>
+<line class="ln" x1="190" y1="70" x2="238" y2="70" marker-end="url(#ev)"/>
+<line class="ln" x1="410" y1="70" x2="458" y2="70" marker-end="url(#ev)"/>
+<text class="h" x="770" y="24">After commit, once a subscriber exists</text>
+<rect class="don" x="770" y="44" width="310" height="52" rx="6"/><text class="t" x="784" y="66">Feature plugin handler</text><text class="s" x="784" y="84">runs after commit; a failure never undoes the change</text>
+<rect class="int" x="770" y="116" width="310" height="52" rx="6"/><text class="t" x="784" y="138">Integration plugin: read_events(after=cursor)</text><text class="s" x="784" y="156">pulls over HTTP; resumes from its saved cursor</text>
+<rect class="bx" x="770" y="188" width="310" height="40" rx="6" stroke-dasharray="5 4"/><text class="s" x="784" y="212">relay to NATS or Kafka: possible, not planned</text>
+<path class="ln" d="M720,80 H745 V70 H768" marker-end="url(#ev)"/>
+<path class="ln" d="M720,120 H745 V142 H768" marker-end="url(#ev)"/>
+<path class="ln" d="M720,150 H735 V208 H768" stroke-dasharray="4 4" marker-end="url(#ev)"/>
+<text class="h" x="20" y="268">Read path</text>
+<rect class="int" x="20" y="284" width="170" height="36" rx="6"/><text class="t" x="34" y="307">ActBlue, Mailchimp…</text>
+<g id="readsteps"></g>
+<text class="s" x="770" y="262">Merge and erase handlers are not Events.</text>
+<text class="s" x="770" y="278">They stay synchronous and roll back with the merge.</text>
+</svg>
+<figcaption>For example, a future Mailchimp sync with <code>core:contact.read</code> can pull every name and email. Without <code>core:contact.read_sensitive</code>, it never sees personal notes. See ADR 0007.</figcaption>
+</figure></div>
+</div>
+</section>
+
+<section class="band" id="code">
+<div class="wrap">
+<h2>What callers write</h2>
+<div class="cols">
+<div><h3>Core view: confirm a Suggested match</h3>
+<pre>def confirm_match(request, match_id):
+    crm = crm_for(request.actor)
+    contact = crm.resolve_suggested_match(match_id, "merge")
+    return redirect("contact", contact.id)</pre></div>
+<div><h3>Donations: record a check</h3>
+<pre>class RecordDonation(Command[DonationRef]):
+    name = "donations.donation.record"
+    permission = "donations:donation.create"
+
+def record_donation(ctx, cmd):
+    donor = ctx.crm.find_or_suggest(cmd.donor, source="check")
+    return Donation.objects.create(
+        contact_id=donor.contact.id, amount=cmd.amount,
+        date_accepted=cmd.date_accepted)  # trigger audits it</pre></div>
+<div><h3>Donations: merge handler</h3>
+<pre>def move_donations(event: MergeEvent) -> None:
+    Donation.objects.filter(contact_id=event.absorbed) \
+        .update(contact_id=event.kept)
+
+register(PluginRegistration(
+    name="donations", contract="1.0",
+    commands={RecordDonation: record_donation},
+    audited_models=[Donation, DepositBatch],
+    on_merge=move_donations, on_erase=erase_donations))</pre></div>
+<div><h3>ActBlue: same calls, over HTTP</h3>
+<pre>crm = HttpCrm(settings.PATRON_URL, token)
+for message in crm.read_inbox(after=cursor).messages:
+    crm.perform(RecordDonation(
+        donor=to_details(message.payload),
+        amount=message.amount, date_accepted=message.date))
+crm.merge_contacts(keep=a, absorb=b)
+# PermissionDenied: its Group lacks core:contact.merge</pre></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="phases">
+<div class="wrap">
+<h2>What gets built when (YAGNI)</h2>
+<table class="tbl">
+<thead><tr><th>Phase</th><th>Builds</th><th>Waits</th></tr></thead>
+<tbody>
+<tr><th>1 Core</th><td><code>Crm</code> as a plain class, the pipeline, audit triggers, and <code>register</code> with merge and erase handlers, offered fields, and <code>audited_models</code>.</td><td>The <code>Command</code> class, <code>perform</code>, and <code>HttpCrm</code></td></tr>
+<tr><th>2 Donations</th><td><code>Command</code> and <code>perform</code>, because Donations is the first plugin with its own operations.</td><td>REST exposure of Commands</td></tr>
+<tr><th>4 ActBlue</th><td>REST routes generated from each Command. <code>HttpCrm</code>, which makes <code>Crm</code> a Protocol with two adapters. The contract test suite.</td><td>Bulk reads for reporting</td></tr>
+<tr><th>When a subscriber exists</th><td><code>read_events(after=cursor)</code> over the REST API, plus after-commit handlers for Feature plugins. Both read audit rows that already exist.</td><td>A relay to a broker</td></tr>
+<tr><th>5 Reporting</th><td>A bulk <code>get_contacts(ids)</code> if reporting needs it.</td><td>Explicit deny, record-level conditions</td></tr>
+</tbody></table>
+</div>
+</section>
+
+<section class="band" id="decide">
+<div class="wrap">
+<h2>Decided</h2>
+<ol class="q">
+<li><b>Use the hybrid design.</b> Core operations are typed methods on <code>Crm</code>. Plugin operations, reads and writes alike, are Commands. Both run through one pipeline. See ADR 0006.</li>
+<li><b>PostgreSQL triggers enforce the audit trail.</b> A write that names no actor fails, even when it comes from raw SQL. See ADR 0007.</li>
+<li><b>The audit trail is also the event log.</b> From day one, each audit row has a stable event type, a Contact id, and a sequence number. The event feed waits for its first subscriber. Kafka and other brokers are rejected for now. See ADR 0007.</li>
+<li><b>Integration plugins pull data only over HTTP.</b> They see only what their Permissions allow, with Sensitive fields removed. This applies ADR 0004 and doesn't change it.</li>
+</ol>
+</div>
+</section>
+
+<script>
+{
+const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const designs = [
+  {key:'A', title:'Minimal', tag:'2 functions', entries:['perform(actor, command)','register(plugin)','+ about 12 Command types'], via:'/commands/<name>', viaBad:false, audit:'DB trigger',
+   verdict:'Deepest door, and Permission names live once, on each Command. Core screens pay for it: every read becomes a Command, and list pages lose Django querysets.'},
+  {key:'B', title:'Flexible', tag:'8 methods + Commands', entries:['open_session(actor)','run(command)','read_contact','find_contacts','match_contact','merge_contacts','erase_contact','atomic()'], via:'RestBinding', viaBad:false, audit:'DB trigger',
+   verdict:'Two ways to do every write, typed method or run(). atomic(), RestBinding and the version shim arrive phases before anyone needs them.'},
+  {key:'C', title:'Common caller', tag:'10 methods + 2nd port', entries:['for_user / for_service_account','match','get','update','add_note','save(record)','require(permission)','merge','erase','resolve_match'], via:'PatronPort', viaBad:true, audit:'Python save()',
+   verdict:'Nicest two-line default, but ActBlue gets a second hand-kept interface, require() is an escape hatch, and bulk updates skip the audit.'},
+  {key:'D', title:'Ports and adapters', tag:'9 methods, 2 adapters', entries:['crm_for(actor)','get_contact','search_contacts','find_or_suggest','update_contact','add_note','merge_contacts','resolve_suggested_match','erase_contact','read_inbox'], via:'HttpCrm', viaBad:false, audit:'DB trigger',
+   verdict:'One typed port for every caller, tested against both adapters. Gap: plugin operations such as RecordDonation have no way onto the REST API.'}
+];
+const drawDesign = design => {
+  const rowH = 19, seamTop = 34, seamH = 26 + design.entries.length * rowH;
+  const callers = [['Core view','bx',60],['Donations','don',140],['ActBlue (HTTP)','int',220]];
+  let svg = `<svg viewBox="0 0 600 290" role="img" aria-label="${esc(design.title)} design: ${design.entries.length} entries at the seam">`;
+  svg += `<defs><marker id="m${design.key}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
+  callers.forEach(([label, cls, y]) => {
+    svg += `<rect class="${cls}" x="6" y="${y - 18}" width="122" height="36" rx="5"/><text class="t" x="16" y="${y + 5}">${label}</text>`;
+  });
+  svg += `<rect class="bx" x="150" y="206" width="112" height="28" rx="5" style="${design.viaBad ? 'stroke:var(--red);stroke-dasharray:4 3' : ''}"/><text class="c" x="206" y="225" text-anchor="middle" style="font-size:11px">${esc(design.via)}</text>`;
+  svg += `<line class="ln" x1="128" y1="220" x2="148" y2="220" marker-end="url(#m${design.key})"/>`;
+  svg += `<rect class="core" x="285" y="${seamTop}" width="175" height="${seamH}" rx="6"/>`;
+  svg += `<text class="s" x="295" y="${seamTop - 8}">interface</text>`;
+  design.entries.forEach((entry, index) => {
+    svg += `<text class="c" x="295" y="${seamTop + 22 + index * rowH}" style="font-size:11px">${esc(entry)}</text>`;
+  });
+  const seamMid = seamTop + Math.min(seamH, 60) / 2 + 6;
+  svg += `<line class="ln" x1="128" y1="60" x2="283" y2="${seamMid}" marker-end="url(#m${design.key})"/>`;
+  svg += `<line class="ln" x1="128" y1="140" x2="283" y2="${seamMid + 10}" marker-end="url(#m${design.key})"/>`;
+  svg += `<line class="ln" x1="262" y1="220" x2="283" y2="${Math.min(220, seamTop + seamH - 10)}" marker-end="url(#m${design.key})"/>`;
+  svg += `<rect class="imp" x="482" y="34" width="112" height="232" rx="6"/><text class="t" x="492" y="56">implementation</text>`;
+  ['Permissions','matching','merge order','redaction'].forEach((item, index) => { svg += `<text class="s" x="492" y="${80 + index * 20}">${item}</text>`; });
+  svg += `<text class="s" x="492" y="${170}">audit:</text><text class="t" x="492" y="${188}" style="fill:${design.audit.startsWith('Python') ? 'var(--red)' : 'currentColor'}">${esc(design.audit)}</text>`;
+  svg += `<line class="ln" x1="460" y1="${seamTop + seamH / 2}" x2="480" y2="${seamTop + seamH / 2}" marker-end="url(#m${design.key})"/>`;
+  return svg + '</svg>';
+};
+document.getElementById('designs').innerHTML = designs.map(design =>
+  `<article class="card"><h3>${design.key}. ${esc(design.title)}<span class="tag">${esc(design.tag)}</span></h3>${drawDesign(design)}<p class="verdict">${esc(design.verdict)}</p></article>`).join('');
+
+const rows = [
+  ['Interface to learn','2 functions + about 12 Command types','8 methods, Commands, RestBinding','10 methods, 2 escape hatches, a 2nd port','9 typed methods + PluginContractV1'],
+  ['Audit enforced by','<span class="good">PostgreSQL trigger</span>','<span class="good">PostgreSQL trigger</span>','<span class="bad">Python save(); bulk updates skip it</span>','<span class="good">PostgreSQL trigger</span>'],
+  ['Permission name lives','<span class="good">Once, on the Command</span>','<span class="good">Once, on the Command</span>','Inside each method','Inside each method'],
+  ['Plugin operations over REST','<span class="good">Automatic</span>','<span class="good">Automatic, opt-in</span>','<span class="bad">Hand-written per operation</span>','<span class="bad">Missing extension point</span>'],
+  ['Integration tests without HTTP','Yes','Yes','Yes, through a different interface','<span class="good">Yes, same port; one suite runs both adapters</span>'],
+  ['Default caller writes','perform(user, MatchContact(d))','session.match_contact(d)','<span class="good">crm.match(d)</span>','<span class="good">crm.find_or_suggest(d)</span>'],
+  ['Core list screens','<span class="bad">FindContacts must cover every filter</span>','Same as A','Fine','search_contacts, typed'],
+  ['YAGNI fit','Good','<span class="bad">Weak: builds phase 4 needs in phase 1</span>','Good','<span class="good">Good; rejects 4 one-adapter seams</span>']
+];
+document.getElementById('cmp').innerHTML = rows.map(([label, ...cells]) =>
+  `<tr><th>${label}</th>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('');
+
+const verbs = ['get_contact','search_contacts','find_or_suggest','update_contact','add_note','merge_contacts','resolve_suggested_match','erase_contact','read_inbox','read_events (later)'];
+document.getElementById('verbs').innerHTML = verbs.map((verb, index) =>
+  `<text class="c" x="574" y="${84 + index * 17}">${verb}</text>`).join('');
+
+const readSteps = ['HttpCrm','1. Check the Permission','4. Run the handler','7. Hide Sensitive fields'];
+document.getElementById('readsteps').innerHTML = readSteps.map((step, index) => {
+  const x = 230 + index * 210;
+  const arrow = `<line class="ln" x1="${x - 40}" y1="302" x2="${x - 2}" y2="302" marker-end="url(#ev)"/>`;
+  return arrow + `<rect class="${index ? 'core' : 'bx'}" x="${x}" y="284" width="170" height="36" rx="6"/><text class="t" x="${x + 14}" y="307">${step}</text>`;
+}).join('');
+const steps = ['Check Permission first','Validate the request','Open transaction; SET LOCAL actor','Run the handler','Plugin merge and erase handlers','Commit, then side effects','Redact Sensitive fields'];
+document.getElementById('pipe').innerHTML = steps.map((step, index) =>
+  `<circle cx="826" cy="${72 + index * 38}" r="11" fill="var(--blue)"/><text x="826" y="${76 + index * 38}" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:800">${index + 1}</text><text class="t" x="846" y="${76 + index * 38}">${step}</text>`).join('');
+}
+</script>
+</body>
+</html>

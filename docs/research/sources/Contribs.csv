@@ -1,0 +1,5 @@
+#Rec_Type,Form_Type,Item_ID,Entity_Cd,Ctrib_NamL,Ctrib_NamF,Ctrib_NamT,Ctrib_NamS,Ctrib_Adr1,Ctrib_Adr2,Ctrib_City,Ctrib_StCd,Ctrib_ZIP4,Ctrib_CtryCD,OS_PAC_CB,OS_PAC_FEC,Ctrib_Date,Ctrib_Amt,Ctrib_Dscr,Employer,Occup,Job_Title,Spous_Law,Parent1,Parent2
+RCPT,A1,,I,Doe,John,MR,JR,210 Main. St. Apt. 110,,Corpus Christi,TX,78401,USA,,,20150625,50,,First Community Bank,Banker,,,,
+RCPT,A1,,I,Box,Richard,DR,,201 E. 14th Street,,Austin,TX,78705-4555,USA,,,20150625,50,,2nd National Bank,Bank Director,,,,
+RCPT,A1,,E,Imaginary PAC,,,,Bank Two Building,2200 Vista Dr. Ste. 512,Waco,TX,76201-9056,USA,,,20150625,5000,,,,,,,
+PLDG,B,,E,Imaginary PAC,,,,Bank Two Building,2200 Vista Dr. Ste. 512,Waco,TX,76201-9056,USA,,,20150630,4000,,,,,,,

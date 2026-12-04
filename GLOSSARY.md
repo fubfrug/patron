@@ -1,0 +1,147 @@
+# Patron
+
+An open-source CRM for organizations, with features added as plugins. The first feature plugin records Donations from every source, runs Donation Programs, and produces campaign finance reports. "Patron" is a working name.
+
+## Core language
+
+### Contacts
+
+**Contact**:
+A person or organization the organization keeps a record of.
+_Avoid_: Record, constituent, person, entry
+
+**Suggested match**:
+A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
+_Avoid_: Duplicate, possible dupe
+
+### Access
+
+**Permission**:
+The right to take one action on one kind of record, such as reading Donations.
+_Avoid_: Right, privilege, policy
+
+**Role**:
+A named set of Permissions.
+_Avoid_: Profile, policy
+
+**Group**:
+A set of users that holds one or more Roles. Users get Permissions only through Groups.
+_Avoid_: Team, department
+
+### Plugins
+
+**Feature plugin**:
+A plugin that adds records and screens to the CRM, and works fully with no outside service connected.
+_Avoid_: Module, extension, add-on
+
+**Integration plugin**:
+A plugin that connects one outside service, such as ActBlue, and reaches CRM data only through the Permissions an Admin grants it.
+_Avoid_: Connector, sync, bridge
+
+**Plugin contract**:
+The versioned set of extension points a plugin may use: its own tables, Contact page fields and panels, Permissions, digest sections, import targets, and handlers for merge and erase.
+_Avoid_: Plugin API, hooks
+
+**Plugin manifest**:
+The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, and whether it needs a Webhook inbox.
+_Avoid_: Plugin config, descriptor
+
+**Command**:
+One operation a plugin offers, a read or a write, declared together with the Permission it needs.
+_Avoid_: Action, endpoint, request
+
+**Pipeline**:
+The single path every core operation and Command follows: Permission check, audit, and hiding Sensitive fields.
+_Avoid_: Middleware, workflow
+
+**Event**:
+A record of one committed change, which subscribers read after the fact.
+_Avoid_: Message, notification, signal
+
+**Service account**:
+A non-human account that an Integration plugin acts through, holding Permissions only through its Group.
+_Avoid_: Bot, system user, API user
+
+**Webhook inbox**:
+A place where the core receives and keeps raw messages that an outside service sends to one Integration plugin, for plugins that ask for one.
+_Avoid_: Webhook endpoint, listener, callback
+
+## Donations language
+
+### People and money
+
+**Donor**:
+A Contact who has given at least one Donation.
+_Avoid_: Contributor, supporter, member (a Donor is not a member until they hold a Membership)
+
+**Corporate or labor Donor**:
+An organization whose Donations the law keeps apart from individual giving: off Schedule A1, in a separate account, and never counted toward a Donation Program.
+_Avoid_: Business donor, restricted donor
+
+**Donation**:
+One gift of money from one Donor on one date, from any source.
+_Avoid_: Contribution, gift, payment, transaction
+
+**Date accepted**:
+The date the organization accepted a Donation, which is the date that goes on campaign finance reports.
+_Avoid_: Date received, gift date, deposit date
+
+**Deposit batch**:
+A group of hand-entered Donations that went to the bank together.
+_Avoid_: Deposit, batch
+
+**Unassigned payment**:
+A payment that came in without enough information to know which Donor gave it, waiting for staff to attach a Donor.
+_Avoid_: Anonymous donation, orphan payment
+
+**Payment method**:
+The way a Donation arrived, such as ActBlue, Square, check, or cash.
+_Avoid_: Source, channel, platform
+
+**Comptroller**:
+The person who files the organization's campaign finance reports and reads, but does not edit, Donor records.
+_Avoid_: Treasurer, finance
+
+### Reporting
+
+**Reporting profile**:
+The set of filing rules an organization reports under, such as "Texas county executive committee": thresholds, required fields, and export formats.
+_Avoid_: Jurisdiction, compliance settings
+
+**Rule year**:
+One dated version of a Reporting profile's thresholds, in force from its start date.
+_Avoid_: Rate table, schedule
+
+### Donation Programs
+
+**Donation Program**:
+A recurring giving program the organization defines, with its own Levels, rules, and Term. Champions Society is one Donation Program.
+_Avoid_: Program, society, club, tier program
+
+**Membership**:
+A Donor's standing in one Donation Program for one Term. The Donor's Donations determine it; nobody types it in. A Donor can hold Memberships in several Donation Programs at once.
+_Avoid_: Subscription, enrollment
+
+**Term**:
+The span of time one Membership lasts, starting on the Date accepted of the qualifying Donation.
+_Avoid_: Membership year, period, cycle
+
+**Grace period**:
+How many monthly Donations a Donor can miss before a Membership counts as at risk.
+_Avoid_: Buffer, allowance
+
+**Excluded Donation**:
+A Donation that staff have marked as not counting toward one Donation Program, such as a ticket purchase.
+_Avoid_: Ineligible gift, non-qualifying donation
+
+**Level**:
+A named rank within a Donation Program that a Donor reaches through giving.
+_Avoid_: Tier, rank
+
+**Perk**:
+A benefit a Level entitles a member to, which staff mark as delivered.
+_Avoid_: Benefit, reward
+
+**Renewal digest**:
+A scheduled message to staff that lists Memberships about to end, recently ended, or at risk.
+_Avoid_: Ping, alert, reminder
