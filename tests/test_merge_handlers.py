@@ -15,11 +15,6 @@ from patron.core.plugin_manifest import parse_manifest
 pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
 
-@pytest.fixture
-def widgets_installed(admin_crm: Crm) -> None:
-    admin_crm.install_plugin("widgets", accept_full_access=True)
-
-
 def add_gizmos_requiring_widgets(settings: Settings, admin_crm: Crm) -> None:
     manifest = parse_manifest(
         'name = "gizmos"\nkind = "feature"\ncontract_versions = [1]\nrequires = ["widgets"]'

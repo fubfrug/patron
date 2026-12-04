@@ -11,6 +11,9 @@ makes `audit_entries` append-only, so this migration opens one narrow exception:
 - `check_audit_redaction()` refuses any such `UPDATE` that does more than replace a column's
   change with `{"old": null, "new": null}`. The actor, time, event type, Contact id, and
   sequence of every row stay as they were, and no row can gain or lose a column.
+
+The database enforces only that shape. Which rows and columns an erasure blanks is
+`contact_erasure.AUDIT_REDACTIONS`.
 """
 
 from __future__ import annotations

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from django.contrib.auth.models import User
 from django.test import Client
 
 from patron.core.crm import Crm
@@ -20,12 +19,6 @@ def maria(crm: Crm) -> Contact:
     )
     crm.add_note(contact.id, "Gave at the spring gala.")
     return contact
-
-
-@pytest.fixture
-def admin_client(client: Client, admin_user: User) -> Client:
-    client.force_login(admin_user)
-    return client
 
 
 def test_an_admin_confirms_and_erases_a_contact_from_its_page(

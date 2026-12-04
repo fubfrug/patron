@@ -11,6 +11,7 @@ from django.db import ProgrammingError, connection, transaction
 from django.utils import timezone
 
 from patron.core.audit_actor import user_actor
+from patron.core.contact_erasure import AUDIT_REDACTION_SETTING
 from patron.core.crm import ContactNotFoundError, Crm
 from patron.core.models import AuditEntry
 from patron.core.permissions import PermissionDeniedError
@@ -268,5 +269,5 @@ def test_the_audit_trail_refuses_a_redaction_that_changes_more_than_values(
             transaction.atomic(),
             connection.cursor() as cursor,
         ):
-            cursor.execute("SELECT set_config('patron.audit_redaction', 'on', true)")
+            cursor.execute("SELECT set_config(%s, 'on', true)", [AUDIT_REDACTION_SETTING])
             cursor.execute(attempt, [contact.id])

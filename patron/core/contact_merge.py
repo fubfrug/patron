@@ -13,7 +13,7 @@ from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
 from patron.core.models import Contact, ContactMerge, Note, Relationship, Tag
-from patron.core.plugin_handlers import MERGE, PluginHandlerError, run_handlers
+from patron.core.plugin_handlers import PluginHandlerError, run_merge_handlers
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
 
 def _run_plugin_handlers(kept_id: int, absorbed_id: int) -> None:
     try:
-        run_handlers(MERGE, kept_id, absorbed_id)
+        run_merge_handlers(kept_id, absorbed_id)
     except PluginHandlerError as error:
         raise MergeFailedError(
             f"Merge failed: {error.plugin} could not move its records."

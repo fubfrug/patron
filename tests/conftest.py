@@ -50,6 +50,12 @@ def volunteer_user(admin_crm: Crm) -> User:
 
 
 @pytest.fixture
+def admin_client(client: Client, admin_user: User) -> Client:
+    client.force_login(admin_user)
+    return client
+
+
+@pytest.fixture
 def staff_client(client: Client, staff_user: User) -> Client:
     client.force_login(staff_user)
     return client
@@ -61,5 +67,10 @@ def no_plugin_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
 
     Without it, the registry holds the widgets plugin's own handlers.
     """
-    empty = {plugin_handlers.MERGE: {}, plugin_handlers.ERASE: {}}
-    monkeypatch.setattr(plugin_handlers, "_handlers", empty)
+    monkeypatch.setattr(plugin_handlers, "_merge_handlers", {})
+    monkeypatch.setattr(plugin_handlers, "_erase_handlers", {})
+
+
+@pytest.fixture
+def widgets_installed(admin_crm: Crm) -> None:
+    admin_crm.install_plugin("widgets", accept_full_access=True)
