@@ -31,3 +31,13 @@ jobs:
         run: uv run lint-imports
       - name: Tests
         run: uv run pytest
+      - name: ShellCheck
+        run: shellcheck --external-sources deploy/*.sh tests/backup_restore/*.sh
+
+  # Takes real backups, runs an upgrade, and follows the restore steps in docs/backups.md.
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check backups, the pre-upgrade backup, and the restore procedure
+        run: tests/backup_restore/check_backup_restore.sh

@@ -33,7 +33,7 @@ You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, and 
 1. Run `docker compose up --build`.
 2. Open <http://localhost:8000>. The page shows "Patron is running."
 
-The app container applies database migrations each time it starts. You do not run them by hand.
+The app container applies database migrations each time it starts. You do not run them by hand. If backups are configured, it takes a backup first, so an upgrade never migrates without one.
 
 ### Make the first Admin
 
@@ -49,6 +49,10 @@ The stack uses development values for the secret key and the database password. 
 
 If port 8000 or 5432 is already in use, set `PATRON_APP_PORT` or `PATRON_DB_PORT` to a free port.
 
+### Back up and upgrade
+
+Patron takes an encrypted nightly backup to off-site storage, and a backup before each upgrade. Backups stay off until you configure them. [docs/backups.md](./docs/backups.md) explains how to set up backups, restore from a backup, and upgrade.
+
 ### Run the tests and checks
 
 The tests run against PostgreSQL, so start the database first.
@@ -60,6 +64,8 @@ The tests run against PostgreSQL, so start the database first.
 5. Run `uv run ruff format --check .`.
 6. Run `uv run ruff check .`.
 7. Run `uv run lint-imports`.
+8. Run `shellcheck --external-sources deploy/*.sh tests/backup_restore/*.sh`.
+9. Run `tests/backup_restore/check_backup_restore.sh`. It builds the image and takes a few minutes.
 
 CI runs the same checks on every pull request, to any branch. Its definition is in [.github/workflows/ci.yml](./.github/workflows/ci.yml).
 
