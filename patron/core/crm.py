@@ -8,10 +8,12 @@ actor, so the audit triggers can record who made the change.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.utils import timezone
 
@@ -21,9 +23,11 @@ from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
     contact_record,
+    contact_summary,
     hidden_field_names,
     visible_history,
 )
+from patron.core.contact_search import contacts_matching
 from patron.core.invitations import new_token, send_invitation_email
 from patron.core.models import (
     AuditEntry,
@@ -32,8 +36,10 @@ from patron.core.models import (
     Invitation,
     Note,
     Notice,
+    Relationship,
     Role,
     SensitiveField,
+    Tag,
 )
 from patron.core.permissions import (
     ACCESS_MANAGE,
@@ -75,6 +81,19 @@ class NotFoundError(Http404):
 
 class ContactNotFoundError(NotFoundError):
     """No Contact has the requested id."""
+
+
+# The fields a search result or a Relationship shows of a Contact, when the reader may see them.
+SUMMARY_FIELDS = ("name", "form_of_address", "phone")
+
+
+@dataclass(frozen=True)
+class RelatedContact:
+    """One Relationship as one Contact's page shows it: the other Contact and what it is to them."""
+
+    relationship_id: int
+    label: str
+    contact: ContactRecord
 
 
 class Crm:
@@ -135,7 +154,7 @@ class Crm:
     def writable_contact_fields(self) -> tuple[str, ...]:
         """Return the Contact fields the actor may set, in the order the pages show them."""
         self.require(CONTACT_WRITE)
-        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        hidden = self._hidden_fields()
         return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
 
     def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
@@ -169,9 +188,12 @@ class Crm:
         """Check that the actor may write these Contact fields, Sensitive ones included."""
         self.require(CONTACT_WRITE)
         _refuse_uneditable_fields(fields)
-        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        hidden = self._hidden_fields()
         if not hidden.isdisjoint(fields):
             raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
+
+    def _hidden_fields(self) -> frozenset[str]:
+        return hidden_field_names(can_read_sensitive=self.can_read_sensitive())
 
     def can_read_sensitive(self) -> bool:
         """Say whether the actor may read, and so also write, Sensitive fields and notes."""
@@ -182,11 +204,86 @@ class Crm:
             contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
         )
 
+    def search_contacts(self, query: str) -> list[ContactRecord]:
+        """Find Contacts by name, email, phone, or tag. See `contacts_matching` for the rules.
+
+        Each result is a summary without notes. A field the actor may not see is neither
+        matched nor shown.
+        """
+        self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
+        contacts = contacts_matching(query, hidden)
+        return [contact_summary(contact, SUMMARY_FIELDS, hidden) for contact in contacts]
+
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
         entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
+
+    def add_tag(self, contact_id: int, name: str) -> str:
+        """Tag a Contact and return the tag's name as stored.
+
+        A tag the Contact already has, in any letter case, stays as it is, and its stored name
+        comes back.
+        """
+        self.require(CONTACT_WRITE)
+        tag = Tag(contact_id=contact_id, name=name.strip())
+        tag.full_clean(exclude=["contact"], validate_constraints=False)
+        with audited_transaction(self._audit_actor):
+            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            existing = _tags_named(contact.id, tag.name).first()
+            if existing is not None:
+                return existing.name
+            tag.save()
+        return tag.name
+
+    def remove_tag(self, contact_id: int, name: str) -> None:
+        """Take a tag off a Contact, matching its name in any letter case."""
+        self.require(CONTACT_WRITE)
+        with audited_transaction(self._audit_actor):
+            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
+            _tags_named(contact.id, name.strip()).delete()
+
+    def contact_tags(self, contact_id: int) -> list[str]:
+        """Return the names of a Contact's tags in alphabetical order, ignoring letter case."""
+        self.require(CONTACT_READ)
+        tags = Tag.objects.filter(contact_id=contact_id).order_by(Lower("name"))
+        return list(tags.values_list("name", flat=True))
+
+    def add_relationship(
+        self, contact_id: int, kind: str, related_contact_id: int
+    ) -> RelatedContact:
+        """Record that the related Contact is the Contact's `kind`, such as its employer.
+
+        Returns the new Relationship as the Contact's page shows it.
+        """
+        self.require(CONTACT_WRITE)
+        relationship = Relationship(
+            contact_id=contact_id, kind=kind, related_contact_id=related_contact_id
+        )
+        with audited_transaction(self._audit_actor):
+            _lock_contacts(contact_id, related_contact_id)
+            relationship.full_clean()
+            relationship.save()
+        return _as_seen_from(contact_id, relationship, self._hidden_fields())
+
+    def remove_relationship(self, contact_id: int, relationship_id: int) -> None:
+        """Remove one of a Contact's Relationships, from whichever side it was recorded."""
+        self.require(CONTACT_WRITE)
+        relationships = Relationship.objects.filter(_either_side(contact_id))
+        with audited_transaction(self._audit_actor):
+            _find(relationships, relationship_id, NotFoundError).delete()
+
+    def contact_relationships(self, contact_id: int) -> list[RelatedContact]:
+        """Return a Contact's Relationships from either side, sorted by label, then name."""
+        self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
+        relationships = Relationship.objects.filter(_either_side(contact_id)).select_related(
+            "contact", "related_contact"
+        )
+        links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
+        return sorted(links, key=lambda link: (link.label, link.contact.heading))
 
     def list_permissions(self) -> dict[str, str]:
         """Return every Permission a Role may hold, with its description."""
@@ -394,13 +491,45 @@ def _runnable_plugin(name: str) -> DiscoveredPlugin:
     return plugin
 
 
-def _find[Record: Contact | Role | Group | Notice](
+def _find[Record: Contact | Relationship | Role | Group | Notice](
     records: QuerySet[Record], record_id: int, not_found: type[NotFoundError]
 ) -> Record:
     try:
         return records.get(pk=record_id)
     except records.model.DoesNotExist as error:
         raise not_found(record_id) from error
+
+
+def _lock_contacts(*contact_ids: int) -> None:
+    """Lock the Contacts in id order, so two writes that name them in any order can't deadlock.
+
+    Raises `ContactNotFoundError` for an id that matches no Contact.
+    """
+    locked = Contact.objects.select_for_update().filter(pk__in=contact_ids).order_by("pk")
+    found = set(locked.values_list("pk", flat=True))
+    for contact_id in contact_ids:
+        if contact_id not in found:
+            raise ContactNotFoundError(contact_id)
+
+
+def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
+    return Tag.objects.filter(contact_id=contact_id, name__iexact=name)
+
+
+def _either_side(contact_id: int) -> Q:
+    return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
+
+
+def _as_seen_from(
+    contact_id: int, relationship: Relationship, hidden: frozenset[str]
+) -> RelatedContact:
+    """Name the other Contact and what it is to this one, such as "Employee"."""
+    label = relationship.get_kind_display()
+    other = relationship.related_contact
+    if contact_id != relationship.contact_id:
+        label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, label)
+        other = relationship.contact
+    return RelatedContact(relationship.id, label, contact_summary(other, SUMMARY_FIELDS, hidden))
 
 
 def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:

@@ -18,9 +18,12 @@ from patron.core.access_pages import (
 )
 from patron.core.contact_pages import (
     add_note_page,
+    add_tag_page,
     contact_page,
     edit_contact_page,
     new_contact_page,
+    remove_tag_page,
+    search_page,
 )
 from patron.core.invitation_pages import accept_invitation_page
 from patron.core.plugin_pages import (
@@ -32,6 +35,7 @@ from patron.core.plugin_pages import (
     plugins_page,
     remove_plugin_page,
 )
+from patron.core.relationship_pages import new_relationship_page, remove_relationship_page
 from patron.core.two_step_pages import SignInView, sign_in_code_page, two_step_page
 from patron.home_page import home_page
 
@@ -42,9 +46,22 @@ urlpatterns = [
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
     path("accounts/two-step/", two_step_page, name="two_step"),
     path("accounts/invitation/<str:token>/", accept_invitation_page, name="accept_invitation"),
+    path("contacts/", search_page, name="search"),
     path("contacts/new/", new_contact_page, name="new_contact"),
     path("contacts/<int:contact_id>/", contact_page, name="contact"),
     path("contacts/<int:contact_id>/edit/", edit_contact_page, name="edit_contact"),
+    path("contacts/<int:contact_id>/tags/add/", add_tag_page, name="add_tag"),
+    path("contacts/<int:contact_id>/tags/remove/", remove_tag_page, name="remove_tag"),
+    path(
+        "contacts/<int:contact_id>/relationships/new/",
+        new_relationship_page,
+        name="new_relationship",
+    ),
+    path(
+        "contacts/<int:contact_id>/relationships/<int:relationship_id>/remove/",
+        remove_relationship_page,
+        name="remove_relationship",
+    ),
     path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),

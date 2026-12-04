@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.db.models.functions import Greatest, Least, Lower
 from django.utils import timezone
 
 from patron.core.permissions import refuse_unknown_permissions
@@ -48,6 +49,62 @@ class Contact(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Tag(models.Model):
+    """A label staff put on a Contact to group it, such as "Precinct chair".
+
+    A Contact holds each tag once, whatever its letter case.
+    """
+
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="tags")
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "contact_tags"
+        constraints = [
+            models.UniqueConstraint("contact", Lower("name"), name="uniq_contact_tags_contact_name")
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Relationship(models.Model):
+    """A link between two Contacts: `related_contact` is `contact`'s spouse, employer, and so on.
+
+    Two Contacts hold at most one Relationship of each kind, in either direction.
+    """
+
+    class Kind(models.TextChoices):
+        SPOUSE = "spouse", "Spouse"
+        EMPLOYER = "employer", "Employer"
+        HOUSEHOLD = "household", "Household member"
+
+    # What the related Contact's page calls `contact`, for the kinds that read differently
+    # from that side. Every other kind reads the same from both sides.
+    RECIPROCAL_LABELS = {Kind.EMPLOYER: "Employee"}
+
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    related_contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        db_table = "relationships"
+        constraints = [
+            models.UniqueConstraint(
+                Least("contact", "related_contact"),
+                Greatest("contact", "related_contact"),
+                "kind",
+                name="uniq_relationships_pair_kind",
+                violation_error_message="These Contacts already have this relationship.",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(contact=models.F("related_contact")),
+                name="relationships_not_to_self",
+                violation_error_message="A Contact cannot have a relationship with itself.",
+            ),
+        ]
 
 
 class Note(models.Model):
