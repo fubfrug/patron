@@ -68,6 +68,11 @@ class Contact(models.Model):
         return self.name
 
 
+def tag_name_key() -> Lower:
+    """The value two tag names share when they are the same tag, whatever their letter case."""
+    return Lower("name")
+
+
 class Tag(models.Model):
     """A label staff put on a Contact to group it, such as "Precinct chair".
 
@@ -80,7 +85,9 @@ class Tag(models.Model):
     class Meta:
         db_table = "contact_tags"
         constraints = [
-            models.UniqueConstraint("contact", Lower("name"), name="uniq_contact_tags_contact_name")
+            models.UniqueConstraint(
+                "contact", tag_name_key(), name="uniq_contact_tags_contact_name"
+            )
         ]
 
     def __str__(self) -> str:
@@ -416,6 +423,22 @@ class Notice(models.Model):
 
     def __str__(self) -> str:
         return self.message
+
+
+class ConfirmedImport(models.Model):
+    """A CSV import that ran, named by the token of the dry run it confirmed.
+
+    The import inserts it in its own transaction. A second Confirm of the same dry run then
+    breaks the unique constraint, even when both arrive at once, so a file imports once.
+    """
+
+    dry_run_token = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        db_table = "confirmed_imports"
+
+    def __str__(self) -> str:
+        return self.dry_run_token
 
 
 class Invitation(models.Model):

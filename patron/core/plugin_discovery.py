@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Protocol
 
 from patron.core.plugin_manifest import (
+    FEATURE_KIND,
     MANIFEST_FILE,
     InvalidManifestError,
     PluginManifest,
@@ -59,9 +60,14 @@ class DiscoveredPlugin:
         return self.manifest is not None and not self.refusal
 
     @property
+    def is_feature(self) -> bool:
+        """Whether discovery accepted the plugin and it is a Feature plugin, which runs code."""
+        return self.accepted and self.manifest.kind == FEATURE_KIND
+
+    @property
     def needs_full_access_warning(self) -> bool:
         """A third-party Feature plugin runs in-process, so it can read and change all data."""
-        return self.accepted and self.manifest.kind == "feature" and not self.first_party
+        return self.is_feature and not self.first_party
 
 
 def discover_plugins(
@@ -100,9 +106,7 @@ def feature_plugin_apps(
     return [
         plugin.module
         for plugin in plugins
-        if plugin.accepted
-        and plugin.manifest.kind == "feature"
-        and (plugin.first_party or plugin.name in installed_names)
+        if plugin.is_feature and (plugin.first_party or plugin.name in installed_names)
     ]
 
 

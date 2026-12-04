@@ -16,7 +16,8 @@ from patron.core.permissions import CORE_PLUGIN, NAME_PART, PERMISSION_NAME
 from patron.core.permissions import PERMISSIONS as CORE_PERMISSIONS
 
 MANIFEST_FILE = "plugin.toml"
-PLUGIN_KINDS = ("feature", "integration")
+FEATURE_KIND = "feature"
+PLUGIN_KINDS = (FEATURE_KIND, "integration")
 
 # A plugin name is also its Permissions' prefix and its entry point name.
 PLUGIN_NAME = re.compile(NAME_PART)

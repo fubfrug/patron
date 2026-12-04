@@ -7,12 +7,12 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import QuerySet
+from django.db.models import QuerySet, Value
 from django.db.models.functions import Lower
 
 from patron.core import contact_erasure, contact_matching, contact_merge, plugin_lifecycle
@@ -40,6 +40,7 @@ from patron.core.models import (
     Role,
     SuggestedMatch,
     Tag,
+    tag_name_key,
 )
 from patron.core.permissions import (
     CONTACT_ERASE,
@@ -305,7 +306,7 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
     def contact_tags(self, contact_id: int) -> list[str]:
         """Return the names of a Contact's tags in alphabetical order, ignoring letter case."""
         self.require(CONTACT_READ)
-        tags = Tag.objects.filter(contact_id=contact_id).order_by(Lower("name"))
+        tags = Tag.objects.filter(contact_id=contact_id).order_by(tag_name_key())
         return list(tags.values_list("name", flat=True))
 
     def add_relationship(
@@ -387,26 +388,17 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
         A third-party Feature plugin can read and change all data, so it installs only when
         the Admin accepts that warning.
         """
-        self.require(PLUGIN_MANAGE)
-        plugin = _runnable_plugin(name)
-        with audited_transaction(self._audit_actor):
-            plugin_lifecycle.install(plugin, accept_full_access=accept_full_access)
-        return self.get_plugin(name)
+        return self._change_plugin(
+            name,
+            lambda plugin: plugin_lifecycle.install(plugin, accept_full_access=accept_full_access),
+        )
 
     def enable_plugin(self, name: str) -> PluginStatus:
-        self.require(PLUGIN_MANAGE)
-        plugin = _runnable_plugin(name)
-        with audited_transaction(self._audit_actor):
-            plugin_lifecycle.enable(plugin)
-        return self.get_plugin(name)
+        return self._change_plugin(name, plugin_lifecycle.enable)
 
     def disable_plugin(self, name: str) -> PluginStatus:
         """Stop a plugin's Permissions granting anything. Its data and Roles stay."""
-        self.require(PLUGIN_MANAGE)
-        plugin = _runnable_plugin(name)
-        with audited_transaction(self._audit_actor):
-            plugin_lifecycle.disable(plugin)
-        return self.get_plugin(name)
+        return self._change_plugin(name, plugin_lifecycle.disable)
 
     def export_plugin_data(self, name: str) -> str:
         """Return every row of the plugin's own tables, as JSON."""
@@ -418,10 +410,16 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
 
         It removes nothing unless the Admin accepts the retention warning.
         """
+        return self._change_plugin(
+            name, lambda plugin: plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
+        )
+
+    def _change_plugin(self, name: str, change: Callable[[DiscoveredPlugin], None]) -> PluginStatus:
+        """Apply one lifecycle change to an accepted plugin, and return its new status."""
         self.require(PLUGIN_MANAGE)
         plugin = _runnable_plugin(name)
         with audited_transaction(self._audit_actor):
-            plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
+            change(plugin)
         return self.get_plugin(name)
 
 
@@ -448,7 +446,8 @@ def _lock_contacts(*contact_ids: int) -> None:
 
 
 def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
-    return Tag.objects.filter(contact_id=contact_id, name__iexact=name)
+    tags = Tag.objects.filter(contact_id=contact_id).annotate(name_key=tag_name_key())
+    return tags.filter(name_key=Lower(Value(name)))
 
 
 def _as_seen_from(

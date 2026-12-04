@@ -19,7 +19,7 @@ from django.views.decorators.http import require_POST
 
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
-from patron.core.csv_import import ImportReport
+from patron.core.csv_import import ImportAlreadyConfirmedError, ImportReport
 from patron.core.csv_rows import MAX_FILE_SIZE, TOO_LARGE, read_csv
 from patron.core.permissions import CONTACT_IMPORT, PermissionDeniedError
 
@@ -27,6 +27,8 @@ from patron.core.permissions import CONTACT_IMPORT, PermissionDeniedError
 SESSION_KEY = "csv_import"
 
 SKIP = ("", "Skip this column")
+
+ALREADY_IMPORTED = "That dry run was already confirmed, so its file is already imported."
 
 STALE_DRY_RUN = (
     "That dry run is out of date: a newer one replaced it. Upload the file again to import it."
@@ -121,7 +123,12 @@ def confirm_page(request: HttpRequest) -> HttpResponse:
     if not secrets.compare_digest(request.POST.get("dry_run", ""), pending["token"]):
         return _render_upload(request, _upload_form(crm), STALE_DRY_RUN)
     try:
-        report = crm.confirm_import(pending["target"], pending["text"], pending["mapping"])
+        report = crm.confirm_import(
+            pending["target"], pending["text"], pending["mapping"], dry_run_token=pending["token"]
+        )
+    except ImportAlreadyConfirmedError:
+        request.session.pop(SESSION_KEY, None)
+        return _render_upload(request, _upload_form(crm), ALREADY_IMPORTED)
     except ValidationError as error:
         columns = {f"column_{index}": name for index, name in enumerate(pending["mapping"])}
         form = _mapping_form(crm, pending, columns)

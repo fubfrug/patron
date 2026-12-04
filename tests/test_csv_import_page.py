@@ -95,6 +95,21 @@ def test_confirming_imports_the_rows_the_dry_run_showed(
     assert confirm(admin_client, preview).url == "/contacts/import/"
 
 
+def test_a_confirm_whose_dry_run_another_request_already_imported_is_refused(
+    admin_client: Client, admin_crm: Crm
+) -> None:
+    upload(admin_client, "Name\nJim Lee\n")
+    preview = dry_run(admin_client, ["name"])
+    [token] = re.findall(r'name="dry_run" value="([^"]+)"', preview)
+    # A Confirm that ran at the same moment, whose session change this request didn't see.
+    admin_crm.confirm_import("contacts", "Name\nJim Lee\n", ["name"], dry_run_token=token)
+
+    page = confirm(admin_client, preview).text
+
+    assert "already confirmed" in page
+    assert len(admin_crm.search_contacts("Jim Lee")) == 1
+
+
 def test_confirming_an_older_dry_run_from_another_tab_is_refused(
     admin_client: Client, admin_crm: Crm
 ) -> None:

@@ -12,6 +12,7 @@ from itertools import chain
 from django.apps import AppConfig, apps
 from django.core import serializers
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.db.models import QuerySet
 
 from patron.core.models import InstalledPlugin, Notice, Role
@@ -172,8 +173,7 @@ def _status(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> PluginStat
 
 
 def _restart_needed(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> bool:
-    is_feature = plugin.accepted and plugin.manifest.kind == "feature"
-    return is_feature and row is not None and not apps.is_installed(plugin.module)
+    return plugin.is_feature and row is not None and not apps.is_installed(plugin.module)
 
 
 def _missing_status(row: InstalledPlugin) -> PluginStatus:
@@ -223,12 +223,20 @@ def _app_config(plugin: DiscoveredPlugin) -> AppConfig | None:
 
 
 def _delete_plugin_tables(plugin: DiscoveredPlugin) -> None:
+    """Empty every table of the plugin, in one statement per table.
+
+    Django's `on_delete` rules would refuse or cascade while other tables of the plugin still
+    hold rows, so the right order depends on every link between them. Plain `DELETE` needs no
+    order: Django makes PostgreSQL check foreign keys at commit, when every table is empty.
+    The audit triggers still record each deleted row.
+    """
     app_config = _app_config(plugin)
     if app_config is None:
         return
-    # Delete the last-defined models first, since later models usually point at earlier ones.
-    for model in reversed(list(app_config.get_models())):
-        model._base_manager.all().delete()
+    with connection.cursor() as cursor:
+        for model in app_config.get_models(include_auto_created=True):
+            if model._meta.managed and not model._meta.proxy:
+                cursor.execute(f"DELETE FROM {connection.ops.quote_name(model._meta.db_table)}")
 
 
 def _strip_permissions(plugin_name: str) -> None:

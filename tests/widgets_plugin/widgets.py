@@ -19,6 +19,10 @@ def widget_names(crm: Crm) -> list[str]:
     return list(Widget.objects.order_by("name").values_list("name", flat=True))
 
 
+def keep_widgets(contact_id: int) -> None:
+    """The plugin's erase handler. A widget holds no personal details, so erasure keeps it."""
+
+
 def move_widgets(kept_id: int, absorbed_id: int) -> None:
     """The plugin's merge handler: the kept Contact takes the absorbed Contact's widgets."""
     Widget.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)

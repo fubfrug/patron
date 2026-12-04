@@ -10,10 +10,17 @@ from __future__ import annotations
 import logging
 
 from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
-from django.db.models.functions import Lower
 
 from patron.core.contact_matching import move_suggested_matches
-from patron.core.models import Contact, ContactErasure, ContactMerge, Note, Relationship, Tag
+from patron.core.models import (
+    Contact,
+    ContactErasure,
+    ContactMerge,
+    Note,
+    Relationship,
+    Tag,
+    tag_name_key,
+)
 from patron.core.plugin_handlers import PluginHandlerError, run_merge_handlers
 
 logger = logging.getLogger(__name__)
@@ -89,9 +96,9 @@ def _keep_do_not_contact(kept_id: int, absorbed_id: int) -> None:
 
 def _move_tags(kept_id: int, absorbed_id: int) -> None:
     """Move the tags the kept Contact lacks, matching names in any letter case. Drop the rest."""
-    kept_names = Tag.objects.filter(contact_id=kept_id).values(name_key=Lower("name"))
+    kept_names = Tag.objects.filter(contact_id=kept_id).values(name_key=tag_name_key())
     absorbed_tags = Tag.objects.filter(contact_id=absorbed_id)
-    absorbed_tags.annotate(name_key=Lower("name")).filter(name_key__in=kept_names).delete()
+    absorbed_tags.annotate(name_key=tag_name_key()).filter(name_key__in=kept_names).delete()
     absorbed_tags.update(contact_id=kept_id)
 
 

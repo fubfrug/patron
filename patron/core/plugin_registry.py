@@ -6,6 +6,8 @@ A plugin whose package went away, or that a core upgrade now refuses, grants not
 
 from __future__ import annotations
 
+from graphlib import TopologicalSorter
+
 from django.conf import settings
 
 from patron.core.models import InstalledPlugin
@@ -45,23 +47,24 @@ def installed_manifests(*, enabled_only: bool = False) -> list[PluginManifest]:
 def installed_manifests_in_requires_order() -> list[PluginManifest]:
     """Return the installed plugins' manifests, each after every plugin it requires.
 
-    Installed plugins hold no cycle: a plugin installs only after every plugin it requires.
+    Raises:
+        graphlib.CycleError: plugins require each other. Installing can't make a cycle, but
+            upgrading an installed plugin's package can change what it requires.
     """
-    manifests = installed_manifests()
-    by_name = {manifest.name: manifest for manifest in manifests}
-    ordered: dict[str, PluginManifest] = {}
+    by_name = {manifest.name: manifest for manifest in installed_manifests()}
+    requirements = {
+        name: [required for required in manifest.requires if required in by_name]
+        for name, manifest in by_name.items()
+    }
+    return [by_name[name] for name in TopologicalSorter(requirements).static_order()]
 
-    def place(manifest: PluginManifest) -> None:
-        if manifest.name in ordered:
-            return
-        for required in manifest.requires:
-            if required in by_name:
-                place(by_name[required])
-        ordered[manifest.name] = manifest
 
-    for manifest in manifests:
-        place(manifest)
-    return list(ordered.values())
+def unavailable_installed_plugins() -> list[str]:
+    """Name each installed plugin that discovery did not accept: its package is gone, or the
+    running core refuses it. Such a plugin's code can't run, but its records stay."""
+    accepted = {plugin.name for plugin in discovered_plugins() if plugin.accepted}
+    unavailable = InstalledPlugin.objects.exclude(name__in=accepted)
+    return sorted(unavailable.values_list("name", flat=True))
 
 
 def permission_catalogue() -> dict[str, str]:
