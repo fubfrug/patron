@@ -1,12 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Patron</title>
-</head>
-<body>
+{% extends "base.html" %}
+{% block content %}
   <h1>Patron</h1>
   <p>Patron is running.</p>
-</body>
-</html>
+  {% if user.is_authenticated %}
+    <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
+  {% else %}
+    <p><a href="{% url 'login' %}">Sign in</a></p>
+  {% endif %}
+{% endblock %}

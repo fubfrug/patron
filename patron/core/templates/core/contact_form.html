@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{% if contact %}Edit {{ contact.name }}{% else %}New Contact{% endif %} · Patron{% endblock %}
+{% block content %}
+  <h1>{% if contact %}Edit {{ contact.name }}{% else %}New Contact{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Save</button></p>
+  </form>
+{% endblock %}

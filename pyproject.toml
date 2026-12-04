@@ -40,7 +40,7 @@ max-statements = 25
 max-complexity = 7
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "patron.settings"
+DJANGO_SETTINGS_MODULE = "tests.settings"
 testpaths = ["tests"]
 
 # The plugin boundary contracts of ADR 0003 arrive with the core's published interface.

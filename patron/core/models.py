@@ -1,0 +1,67 @@
+"""Database tables of the CRM core.
+
+Write to these tables only through `Crm`. PostgreSQL triggers (ADR 0007) refuse a write that
+has no audit actor, so a direct `save()` or `update()` fails.
+"""
+
+from __future__ import annotations
+
+from django.db import models
+
+
+class Contact(models.Model):
+    """A person or organization the organization keeps a record of."""
+
+    class Kind(models.TextChoices):
+        PERSON = "person", "Person"
+        ORGANIZATION = "organization", "Organization"
+
+    class ContactMethod(models.TextChoices):
+        EMAIL = "email", "Email"
+        PHONE = "phone", "Phone"
+        MAIL = "mail", "Mail"
+
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    name = models.CharField(max_length=200)
+    preferred_name = models.CharField(max_length=200, blank=True)
+    form_of_address = models.CharField(
+        max_length=200, blank=True, help_text='How to greet them, such as "Judge Ortega".'
+    )
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    street_address = models.TextField(blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=100, blank=True)
+    postal_code = models.CharField(max_length=20, blank=True)
+    preferred_contact_method = models.CharField(
+        max_length=20, choices=ContactMethod.choices, blank=True
+    )
+    do_not_contact = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "contacts"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class AuditEntry(models.Model):
+    """One row of the audit trail, written only by the PostgreSQL audit trigger.
+
+    The rows double as the future Event log (ADR 0007), so `event_type` values are stable
+    names such as `contact.updated`. `contact_id` is a plain number, not a foreign key, so the
+    row outlives the Contact it describes.
+    """
+
+    sequence = models.BigAutoField(primary_key=True)
+    occurred_at = models.DateTimeField()
+    actor = models.CharField(max_length=200)
+    event_type = models.CharField(max_length=100)
+    contact_id = models.BigIntegerField(null=True)
+    table_name = models.CharField(max_length=100)
+    row_id = models.BigIntegerField()
+    changes = models.JSONField(help_text='Each changed column as {"old": ..., "new": ...}.')
+
+    class Meta:
+        db_table = "audit_entries"
+        indexes = [models.Index(fields=["contact_id"], name="idx_audit_entries_contact_id")]
