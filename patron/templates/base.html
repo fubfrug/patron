@@ -13,6 +13,19 @@
     dd { margin-left: 0; }
     .warning { background: #fde2e1; color: #7a1712; padding: 0.5rem; font-weight: 700; }
     .errorlist { color: #a3140d; }
+    /* Phone-sized tap targets, and lists that wrap instead of scrolling sideways. */
+    a, button { overflow-wrap: anywhere; }
+    button, input, select { min-height: 2.75rem; }
+    button { padding: 0.4rem 0.9rem; font: inherit; }
+    form.inline { display: inline; }
+    form.search { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    form.search label { flex-basis: 100%; }
+    form.search input { flex: 1 1 12rem; width: auto; }
+    ul.chips, ul.rows, ul.results { list-style: none; padding: 0; }
+    ul.chips li { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0.5rem 0.5rem 0; }
+    ul.rows li, ul.results li { display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
+    ul.results li { display: block; }
   </style>
 </head>
 <body>

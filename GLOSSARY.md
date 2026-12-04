@@ -10,6 +10,14 @@ An open-source CRM for organizations, with features added as plugins. The first 
 A person or organization the organization keeps a record of.
 _Avoid_: Record, constituent, person, entry
 
+**Tag**:
+A label staff put on a Contact to group it in a way the organization finds useful, such as "Precinct chair".
+_Avoid_: Label, category, segment
+
+**Relationship**:
+A link between two Contacts, such as spouse, employer, or household member, that shows on both Contacts.
+_Avoid_: Connection, link, household (as a record)
+
 **Suggested match**:
 A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
 _Avoid_: Duplicate, possible dupe

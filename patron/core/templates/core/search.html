@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Find a Contact · Patron{% endblock %}
+{% block content %}
+  <h1>Find a Contact</h1>
+  <form method="get" role="search" class="search">
+    <label for="search-query">Name, email, phone, or tag</label>
+    <input id="search-query" type="search" name="q" value="{{ query }}" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  {% if query.strip %}
+    <ul class="results">
+      {% for contact in contacts %}
+        <li>
+          <a href="{% url 'contact' contact.id %}">{{ contact.name }}</a>
+          {% if contact.form_of_address %}<br>{{ contact.form_of_address }}{% endif %}
+          {% if contact.phone %}<br><a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+        </li>
+      {% empty %}
+        <li>No Contacts match “{{ query }}”.</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
+{% endblock %}

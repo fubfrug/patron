@@ -14,15 +14,39 @@ from patron.core.access_pages import (
     role_page,
     roles_page,
 )
-from patron.core.contact_pages import contact_page, edit_contact_page, new_contact_page
+from patron.core.contact_pages import (
+    contact_page,
+    edit_contact_page,
+    new_contact_page,
+    search_page,
+)
+from patron.core.tag_and_relationship_pages import (
+    add_tag_page,
+    new_relationship_page,
+    remove_relationship_page,
+    remove_tag_page,
+)
 from patron.home_page import home_page
 
 urlpatterns = [
     path("", home_page, name="home"),
     path("accounts/login/", LoginView.as_view(), name="login"),
+    path("contacts/", search_page, name="search"),
     path("contacts/new/", new_contact_page, name="new_contact"),
     path("contacts/<int:contact_id>/", contact_page, name="contact"),
     path("contacts/<int:contact_id>/edit/", edit_contact_page, name="edit_contact"),
+    path("contacts/<int:contact_id>/tags/add/", add_tag_page, name="add_tag"),
+    path("contacts/<int:contact_id>/tags/remove/", remove_tag_page, name="remove_tag"),
+    path(
+        "contacts/<int:contact_id>/relationships/new/",
+        new_relationship_page,
+        name="new_relationship",
+    ),
+    path(
+        "contacts/<int:contact_id>/relationships/<int:relationship_id>/remove/",
+        remove_relationship_page,
+        name="remove_relationship",
+    ),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),

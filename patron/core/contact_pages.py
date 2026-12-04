@@ -20,6 +20,13 @@ class ContactForm(forms.ModelForm):
 
 
 @login_required
+def search_page(request: HttpRequest) -> HttpResponse:
+    query = request.GET.get("q", "")
+    contacts = Crm(request.user).search_contacts(query)
+    return render(request, "core/search.html", {"query": query, "contacts": contacts})
+
+
+@login_required
 def new_contact_page(request: HttpRequest) -> HttpResponse:
     form = ContactForm(request.POST or None)
     if not form.is_valid():
@@ -28,10 +35,26 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
     return redirect("contact", contact_id=contact.id)
 
 
+class TagForm(forms.Form):
+    name = forms.CharField(label="Tag", max_length=100)
+
+
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
-    contact = Crm(request.user).get_contact(contact_id)
-    return render(request, "core/contact.html", {"contact": contact})
+    return render_contact_page(request, Crm(request.user), contact_id, tag_form=TagForm())
+
+
+def render_contact_page(
+    request: HttpRequest, crm: Crm, contact_id: int, tag_form: TagForm
+) -> HttpResponse:
+    """Show a Contact with its tags and Relationships, and a form to add a tag."""
+    context = {
+        "contact": crm.get_contact(contact_id),
+        "tags": crm.contact_tags(contact_id),
+        "relationships": crm.contact_relationships(contact_id),
+        "tag_form": tag_form,
+    }
+    return render(request, "core/contact.html", context)
 
 
 @login_required

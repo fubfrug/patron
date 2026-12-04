@@ -15,5 +15,42 @@
       <dd>{{ contact.street_address|linebreaksbr }}<br>{{ contact.city }} {{ contact.state }} {{ contact.postal_code }}</dd>
     {% endif %}
   </dl>
-  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a></p>
+  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'search' %}">Find a Contact</a></p>
+
+  <h2>Tags</h2>
+  <ul class="chips">
+    {% for tag in tags %}
+      <li>
+        {{ tag }}
+        <form method="post" action="{% url 'remove_tag' contact.id %}" class="inline">
+          {% csrf_token %}
+          <input type="hidden" name="name" value="{{ tag }}">
+          <button type="submit" aria-label="Remove the tag {{ tag }}">Remove</button>
+        </form>
+      </li>
+    {% empty %}
+      <li>No tags</li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="{% url 'add_tag' contact.id %}">
+    {% csrf_token %}
+    {{ tag_form.as_div }}
+    <p><button type="submit">Add tag</button></p>
+  </form>
+
+  <h2>Relationships</h2>
+  <ul class="rows">
+    {% for link in relationships %}
+      <li>
+        <span>{{ link.label }}: <a href="{% url 'contact' link.contact.id %}">{{ link.contact.name }}</a></span>
+        <form method="post" action="{% url 'remove_relationship' contact.id link.relationship_id %}" class="inline">
+          {% csrf_token %}
+          <button type="submit" aria-label="Remove the relationship with {{ link.contact.name }}">Remove</button>
+        </form>
+      </li>
+    {% empty %}
+      <li>No relationships</li>
+    {% endfor %}
+  </ul>
+  <p><a href="{% url 'new_relationship' contact.id %}">Add a relationship</a></p>
 {% endblock %}

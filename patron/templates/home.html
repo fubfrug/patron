@@ -3,7 +3,7 @@
   <h1>Patron</h1>
   <p>Patron is running.</p>
   {% if user.is_authenticated %}
-    <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
+    <p><a href="{% url 'search' %}">Find a Contact</a> · <a href="{% url 'new_contact' %}">Add a Contact</a></p>
     <p><a href="{% url 'roles' %}">Roles</a> · <a href="{% url 'groups' %}">Groups</a></p>
   {% else %}
     <p><a href="{% url 'login' %}">Sign in</a></p>
