@@ -65,6 +65,37 @@ In the development stack, invitation emails print to the app's log instead of go
 | `PATRON_EMAIL_USE_TLS` | `true` to use STARTTLS | `false` |
 | `PATRON_EMAIL_FROM` | The sender address on every email | `patron@localhost` |
 
+### Sign in through Google, Microsoft, or another OIDC provider
+
+People can sign in through one OpenID Connect (OIDC) provider as well as with a local account. When you set `PATRON_OIDC_PROVIDER`, the sign-in page offers "Sign in with" the provider.
+
+A person can sign in through the provider only if one of these is true:
+
+- An Admin invited their address, and the provider says it verified the address.
+- A directory group the provider names for them maps to a Group.
+
+To map directory groups, list them under "Directory groups" on a Group's page. Each sign-in through the provider then adds or removes the person from that Group to match the directory. A person removed from a directory group loses that Group at their next sign-in. A person admitted only through groups can't sign in once no mapped group names them.
+
+Register Patron with the provider, with the redirect URI `https://<your host>/accounts/oidc/callback/`. Then set these variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PATRON_OIDC_PROVIDER` | `google`, `microsoft`, or `generic`. Leave it unset to turn OIDC off. | none |
+| `PATRON_OIDC_CLIENT_ID` | The client ID the provider gave Patron | none |
+| `PATRON_OIDC_CLIENT_SECRET` | The client secret the provider gave Patron | none |
+| `PATRON_OIDC_TENANT` | Microsoft only: your directory (tenant) ID | none |
+| `PATRON_OIDC_ISSUER` | `generic` only: the provider's issuer URL, such as `https://example.okta.com` | none |
+| `PATRON_OIDC_NAME` | `generic` only: the name the sign-in page shows | `your organization` |
+| `PATRON_OIDC_GROUPS_CLAIM` | The ID token claim that lists the person's directory groups | `groups` |
+| `PATRON_OIDC_REQUIRE_MFA` | `true` to refuse a sign-in unless the provider reports multi-factor authentication in the `amr` claim | `false` |
+
+Patron refuses to start if these variables name an unknown provider or leave out a required value.
+
+The presets differ in what they read:
+
+- **Google** puts no groups in its ID token, so Google sign-in works by invitation only.
+- **Microsoft** pins your tenant, and reads the address from the `preferred_username` claim, which your directory manages. Microsoft names groups by object ID, so map the IDs, not the display names.
+
 ### Back up and upgrade
 
 Patron takes an encrypted nightly backup to off-site storage, and a backup before each upgrade. Backups stay off until you configure them. [docs/backups.md](./docs/backups.md) explains how to set up backups, restore from a backup, and upgrade.

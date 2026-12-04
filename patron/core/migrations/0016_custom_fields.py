@@ -27,7 +27,7 @@ DETACH_FROM_CUSTOM_FIELDS = (
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0014_relationships")]
+    dependencies = [("core", "0015_external_accounts_and_directory_groups")]
 
     operations = [
         migrations.CreateModel(

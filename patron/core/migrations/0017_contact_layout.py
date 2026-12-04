@@ -65,7 +65,7 @@ def remove_layouts(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0015_custom_fields")]
+    dependencies = [("core", "0016_custom_fields")]
 
     operations = [
         migrations.CreateModel(

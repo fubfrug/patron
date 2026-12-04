@@ -30,7 +30,12 @@ from patron.core.contact_record import (
 )
 from patron.core.contact_search import contacts_matching
 from patron.core.contact_setup import ContactSetupOperations
-from patron.core.invitations import new_token, send_invitation_email
+from patron.core.invitations import (
+    new_token,
+    normalized_email,
+    refuse_address_unfit_for_account,
+    send_invitation_email,
+)
 from patron.core.models import (
     AuditEntry,
     Contact,
@@ -326,22 +331,34 @@ class Crm(ContactSetupOperations):
         return _find(Group.objects.prefetch_related("roles", "members"), group_id, NotFoundError)
 
     def create_group(
-        self, name: str, role_ids: Collection[int], member_ids: Collection[int]
+        self,
+        name: str,
+        role_ids: Collection[int],
+        member_ids: Collection[int],
+        directory_groups: Collection[str] = (),
     ) -> Group:
+        """Create a Group. Naming `directory_groups` hands its membership to directory sign-in."""
         self.require(ACCESS_MANAGE)
         roles, members = _roles_and_users(role_ids, member_ids)
+        group = Group(name=name, directory_groups=_clean_directory_groups(directory_groups))
         with audited_transaction(self._audit_actor):
-            return _save_group(Group(name=name), roles, members)
+            return _save_group(group, roles, members)
 
     def update_group(
-        self, group_id: int, name: str, role_ids: Collection[int], member_ids: Collection[int]
+        self,
+        group_id: int,
+        name: str,
+        role_ids: Collection[int],
+        member_ids: Collection[int],
+        directory_groups: Collection[str],
     ) -> Group:
-        """Rename a Group and replace its Roles and members."""
+        """Rename a Group and replace its Roles, members, and directory groups."""
         self.require(ACCESS_MANAGE)
         roles, members = _roles_and_users(role_ids, member_ids)
         with audited_transaction(self._audit_actor):
             group = _find(Group.objects.select_for_update(), group_id, NotFoundError)
             group.name = name
+            group.directory_groups = _clean_directory_groups(directory_groups)
             return _save_group(group, roles, members)
 
     def list_users(self) -> list[User]:
@@ -366,8 +383,8 @@ class Crm(ContactSetupOperations):
         into the full URL the email shows. If the email can't be sent, nothing is saved.
         """
         self.require(ACCESS_MANAGE)
-        email = email.strip().lower()
-        _refuse_address_unfit_for_account(email)
+        email = normalized_email(email)
+        refuse_address_unfit_for_account(email)
         token, token_hash = new_token()
         with audited_transaction(self._audit_actor):
             invitation = Invitation.objects.select_for_update().filter(
@@ -444,16 +461,6 @@ class Crm(ContactSetupOperations):
         return self.get_plugin(name)
 
 
-def _refuse_address_unfit_for_account(email: str) -> None:
-    """Refuse an address that has an account, or that is too long to become a username."""
-    username_length = User._meta.get_field("username").max_length
-    if len(email) > username_length:
-        message = f"This address is too long. It must be {username_length} characters or fewer."
-        raise ValidationError({"email": message})
-    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
-        raise ValidationError({"email": "This address already has an account."})
-
-
 def _runnable_plugin(name: str) -> DiscoveredPlugin:
     """Find a plugin that discovery accepted. A refused plugin's refusal becomes the error."""
     plugin = find_plugin(name)
@@ -511,6 +518,11 @@ def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:
     group.roles.set(roles)
     group.members.set(members)
     return group
+
+
+def _clean_directory_groups(directory_groups: Collection[str]) -> list[str]:
+    """Drop blanks and repeats. Names keep their case: a directory may tell groups apart by it."""
+    return sorted({name.strip() for name in directory_groups if name.strip()})
 
 
 def _roles_and_users(

@@ -258,9 +258,19 @@ class Role(models.Model):
 
 
 class Group(models.Model):
-    """A set of users that holds Roles. Users get Permissions only through Groups."""
+    """A set of users that holds Roles. Users get Permissions only through Groups.
+
+    A Group with `directory_groups` is managed by the directory: each directory sign-in adds
+    or removes the user according to the groups the directory names for them.
+    """
 
     name = models.CharField(max_length=100, unique=True)
+    directory_groups = ArrayField(
+        models.CharField(max_length=200),
+        default=list,
+        blank=True,
+        help_text="The directory groups whose members belong to this Group.",
+    )
     roles = models.ManyToManyField(Role, related_name="groups", blank=True, db_table="group_roles")
     # No reverse accessor: Django's own `User.groups` already takes that name.
     members = models.ManyToManyField(
@@ -321,3 +331,27 @@ class Invitation(models.Model):
 
     def __str__(self) -> str:
         return self.email
+
+
+class ExternalAccount(models.Model):
+    """Links a directory identity, by issuer and subject, to the user it signs in as.
+
+    `admitted_by_invitation` records why the account exists. An account admitted only through
+    a mapped directory group can't sign in once no mapped group names it any more.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    issuer = models.CharField(max_length=500)
+    subject = models.CharField(max_length=255)
+    admitted_by_invitation = models.BooleanField()
+
+    class Meta:
+        db_table = "external_accounts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["issuer", "subject"], name="unique_external_account_identity"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.issuer} {self.subject}"
