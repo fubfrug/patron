@@ -23,6 +23,7 @@ from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.models import Contact, Tag
+from patron.core.permissions import CONTACT_ERASE
 
 
 def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
@@ -159,5 +160,6 @@ def _render_contact(
         "note_form": note_form or NoteForm(),
         "tag_form": tag_form or TagForm(),
         "can_write_sensitive": crm.can_read_sensitive(),
+        "can_erase": CONTACT_ERASE in crm.permissions(),
     }
     return render(request, "core/contact.html", context)

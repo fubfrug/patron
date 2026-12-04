@@ -95,22 +95,29 @@ Patron found.
 
 A plugin counts as first-party only when its package sits inside the `patron` package.
 
-## Merge handlers
+## Merge and erase handlers
 
-When staff merge two Contacts, the kept Contact takes every record of the absorbed Contact.
-Patron moves the core's records: notes, tags, and Relationships. Your plugin moves its own
-records through a merge handler.
+Your plugin's records must follow a Contact through a merge and an erasure:
 
-Register the handler once, when Django loads your plugin:
+| Operation | What Patron does to the core's records | What your handler does |
+|---|---|---|
+| Merge | Moves notes, tags, and Relationships to the kept Contact | Moves your records to the kept Contact |
+| Erasure | Deletes notes, tags, and Relationships, and clears every field but the kind, name, and mailing address | Erases what your plugin may, and keeps what the law requires |
+
+Register each handler once, when Django loads your plugin:
 
 ```python
 from django.apps import AppConfig
 
-from patron.core.contact_merge import register_merge_handler
+from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
 
 
 def move_widgets(kept_id: int, absorbed_id: int) -> None:
     Widget.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
+
+
+def erase_widgets(contact_id: int) -> None:
+    Widget.objects.filter(contact_id=contact_id).update(nickname="")
 
 
 class WidgetsConfig(AppConfig):
@@ -118,17 +125,65 @@ class WidgetsConfig(AppConfig):
 
     def ready(self) -> None:
         register_merge_handler("widgets", move_widgets)
+        register_erase_handler("widgets", erase_widgets, audit_columns={"widgets": ["nickname"]})
 ```
 
 These rules apply to every handler:
 
-- The handler runs inside the merge's transaction, after the plugins your plugin `requires`.
+- The handler runs inside the operation's transaction, after the plugins your plugin `requires`.
 - The handler runs while your plugin is installed, even when an Admin has disabled it.
-- If the handler raises an exception, the whole merge rolls back and staff see "Merge failed".
-- The handler does no outside I/O, such as email or HTTP calls. The merge can still roll back
-  after the handler returns.
+- If the handler raises an exception, the whole operation rolls back. Staff see "Merge failed"
+  or "Erase failed".
+- The handler does no outside I/O, such as email or HTTP calls. The operation can still roll
+  back after the handler returns.
 - A table with a foreign key to the Contact must use `on_delete=models.PROTECT`. Then a
-  handler that misses a record makes the merge fail instead of losing the record.
+  merge handler that misses a record makes the merge fail instead of losing the record.
+
+An erasure also blanks the erased values in the earlier audit rows. Name each audited column
+your erase handler erases in `audit_columns`, by table. Patron then blanks those columns'
+values in every audit row of the erased Contact, and in the rows of the Contacts it absorbed
+in a merge. Each row keeps its actor, time, event type, and every other column. Leave out a
+column the law requires you to keep, so its history stays whole.
+
+## Import targets
+
+An import target is a kind of record an Admin can bring in from a CSV file. The core offers Contacts. Your plugin can offer its own, such as Donations. An Admin then picks your target on the import page, maps the file's columns to your fields, reads a dry run, and confirms.
+
+Register your target once, when Django loads your plugin:
+
+```python
+from collections.abc import Mapping
+
+from patron.core.contact_matching import MatchResult
+from patron.core.crm import Crm
+from patron.core.import_targets import ImportTarget, register_import_target
+
+
+def import_widget(crm: Crm, values: Mapping[str, str]) -> MatchResult:
+    owner = crm.find_or_suggest({"kind": "person", "name": values["owner"]})
+    # Write the widget for owner.contact here, through a Command.
+    return owner
+
+
+WIDGETS = ImportTarget(
+    name="widgets",
+    label="Widgets",
+    permission="widgets:widget.write",
+    fields=lambda crm: {"owner": "Owner", "nickname": "Nickname"},
+    required_fields=("owner",),
+    import_row=import_widget,
+)
+```
+
+Then call `register_import_target("widgets", WIDGETS)` in your `AppConfig.ready()`.
+
+These rules apply to every import target:
+
+- Patron offers your target only while your plugin is installed and enabled, and only to people who hold its `permission`.
+- `import_row` gets the row's non-blank values, keyed by field name. It goes through `Crm` or a Command, so each write is checked and audited.
+- Find each row's Contact through `find_or_suggest`. Never match Contacts with your own query.
+- To fail one row, raise `ValidationError`. The import reports the row with your message and carries on with the next row.
+- The dry run runs your `import_row` for real, then rolls the whole import back. Do no outside I/O in it.
 
 ## Preset Roles and upgrades
 

@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import Client
 
-from patron.core import contact_merge
+from patron.core import plugin_handlers
 from patron.core.crm import Crm
 
 
@@ -50,15 +50,50 @@ def volunteer_user(admin_crm: Crm) -> User:
 
 
 @pytest.fixture
+def admin_client(client: Client, admin_user: User) -> Client:
+    client.force_login(admin_user)
+    return client
+
+
+@pytest.fixture
 def staff_client(client: Client, staff_user: User) -> Client:
     client.force_login(staff_user)
     return client
 
 
 @pytest.fixture
-def no_merge_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Empty the merge handler registry, so a handler a test registers stays in that test.
+def no_plugin_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the handler registry, so a handler a test registers stays in that test.
 
-    Without it, the registry holds the widgets plugin's own handler.
+    Without it, the registry holds the widgets plugin's own handlers.
     """
-    monkeypatch.setattr(contact_merge, "_merge_handlers", {})
+    monkeypatch.setattr(plugin_handlers, "_merge_handlers", {})
+    monkeypatch.setattr(plugin_handlers, "_erase_handlers", {})
+    monkeypatch.setattr(plugin_handlers, "_erased_audit_columns", {})
+
+
+@pytest.fixture
+def widgets_installed(admin_crm: Crm) -> None:
+    admin_crm.install_plugin("widgets", accept_full_access=True)
+
+
+@pytest.fixture
+def eraser_user(admin_crm: Crm) -> User:
+    """A user who may read, write, and erase Contacts, Sensitive data included."""
+    eraser = User.objects.create_user(username="privacy-officer")
+    role = admin_crm.create_role(
+        "Privacy officer",
+        [
+            "core:contact.read",
+            "core:contact.write",
+            "core:contact.read_sensitive",
+            "core:contact.erase",
+        ],
+    )
+    admin_crm.create_group("Privacy", role_ids=[role.id], member_ids=[eraser.id])
+    return eraser
+
+
+@pytest.fixture
+def eraser_crm(eraser_user: User) -> Crm:
+    return Crm(eraser_user)

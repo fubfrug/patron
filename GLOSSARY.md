@@ -26,6 +26,10 @@ _Avoid_: Comment, memo, activity
 Folding a duplicate Contact into the Contact staff keep. The kept Contact takes every record of the absorbed Contact, from the core and from every plugin. The absorbed Contact's id then leads to the kept Contact.
 _Avoid_: Combine, dedupe, link
 
+**Erasure**:
+Removing a Contact's personal details to honor a request to be forgotten. The Contact keeps its name and mailing address, and each plugin keeps what the law requires. The audit trail records what was erased and when, but not the erased details.
+_Avoid_: Deletion, anonymization, purge
+
 **Sensitive**:
 Said of a field or a note that only people with `core:contact.read_sensitive` may read or write. For anyone else it is left out entirely, not shown blank. Every field that is not Sensitive is Standard.
 _Avoid_: Private, restricted, confidential

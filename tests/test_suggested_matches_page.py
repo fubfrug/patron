@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from django.test import Client
 
-from patron.core.contact_merge import register_merge_handler
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
+from patron.core.plugin_handlers import register_merge_handler
 
 MARIA = {"kind": "person", "name": "Maria Ortega", "postal_code": "76104"}
 
@@ -68,7 +68,7 @@ def test_a_decision_the_page_does_not_offer_changes_nothing(staff_client: Client
     assert [match.id for match in crm.suggested_matches()] == [match_id]
 
 
-@pytest.mark.usefixtures("no_merge_handlers")
+@pytest.mark.usefixtures("no_plugin_handlers")
 def test_a_confirm_a_plugin_refuses_says_so_and_changes_nothing(
     staff_client: Client, admin_crm: Crm, crm: Crm
 ) -> None:

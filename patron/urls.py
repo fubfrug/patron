@@ -33,6 +33,7 @@ from patron.core.contact_setup_pages import (
 from patron.core.csv_import_pages import confirm_page as csv_import_confirm_page
 from patron.core.csv_import_pages import dry_run_page as csv_import_dry_run_page
 from patron.core.csv_import_pages import upload_page as csv_import_upload_page
+from patron.core.erase_pages import erase_contact_page
 from patron.core.invitation_pages import accept_invitation_page
 from patron.core.ldap_pages import sign_in_page as ldap_sign_in_page
 from patron.core.merge_pages import merge_contacts_page
@@ -92,6 +93,7 @@ urlpatterns = [
     ),
     path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
     path("contacts/<int:contact_id>/merge/", merge_contacts_page, name="merge_contacts"),
+    path("contacts/<int:contact_id>/erase/", erase_contact_page, name="erase_contact"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),
