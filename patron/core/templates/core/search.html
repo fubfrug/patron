@@ -19,6 +19,7 @@
         <li>No Contacts match “{{ query }}”.</li>
       {% endfor %}
     </ul>
+    {% if more_not_shown %}<p>Only the first {{ contacts|length }} matches are shown. Add more to the search to narrow it.</p>{% endif %}
   {% endif %}
   <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
 {% endblock %}

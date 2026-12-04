@@ -30,10 +30,11 @@ def test_a_removed_tag_is_gone_and_the_others_stay(crm: Crm) -> None:
 
 def test_adding_a_tag_the_contact_already_has_changes_nothing(crm: Crm) -> None:
     contact = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
-    crm.add_tag(contact.id, "Donor")
+    first = crm.add_tag(contact.id, "Donor")
 
-    crm.add_tag(contact.id, " donor ")
+    again = crm.add_tag(contact.id, " donor ")
 
+    assert again.id == first.id
     assert crm.contact_tags(contact.id) == ["Donor"]
     assert len(crm.contact_history(contact.id)) == 2
 

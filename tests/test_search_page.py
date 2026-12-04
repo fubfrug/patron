@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
+from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
 
 PHONE_VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">'
-
-
-@pytest.fixture
-def staff_client(client: Client, staff_user: User) -> Client:
-    client.force_login(staff_user)
-    return client
 
 
 def test_the_search_page_lists_matches_with_how_to_greet_them(
@@ -44,6 +38,19 @@ def test_the_search_page_says_when_nothing_matches(staff_client: Client) -> None
     response = staff_client.get("/contacts/", {"q": "Zelda"})
 
     assert "No Contacts match" in response.text
+
+
+def test_the_search_page_says_when_more_matches_are_not_shown(
+    staff_client: Client, crm: Crm
+) -> None:
+    few = staff_client.get("/contacts/", {"q": "ortega"})
+    for number in range(SEARCH_RESULT_LIMIT):
+        crm.create_contact({"kind": "person", "name": f"Ortega {number:03d}"})
+
+    many = staff_client.get("/contacts/", {"q": "ortega"})
+
+    assert "Only the first" not in few.text
+    assert f"Only the first {SEARCH_RESULT_LIMIT} matches are shown." in many.text
 
 
 def test_the_search_page_with_no_query_shows_only_the_search_box(staff_client: Client) -> None:

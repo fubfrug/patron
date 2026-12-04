@@ -113,12 +113,12 @@ def test_a_removed_relationship_is_gone_from_both_contacts(crm: Crm) -> None:
     crm.add_relationship(maria.id, "spouse", luis.id)
     [link] = crm.contact_relationships(luis.id)
 
-    crm.remove_relationship(link.relationship_id)
+    crm.remove_relationship(maria.id, link.relationship_id)
 
     assert crm.contact_relationships(maria.id) == []
     assert crm.contact_relationships(luis.id) == []
     with pytest.raises(NotFoundError):
-        crm.remove_relationship(link.relationship_id)
+        crm.remove_relationship(maria.id, link.relationship_id)
 
 
 def test_recording_and_removing_a_relationship_is_audited(crm: Crm, staff_user: User) -> None:
@@ -127,7 +127,7 @@ def test_recording_and_removing_a_relationship_is_audited(crm: Crm, staff_user: 
 
     crm.add_relationship(maria.id, "employer", council.id)
     [link] = crm.contact_relationships(maria.id)
-    crm.remove_relationship(link.relationship_id)
+    crm.remove_relationship(maria.id, link.relationship_id)
 
     _, recorded, removed = crm.contact_history(maria.id)
     assert recorded.event_type == "relationship.created"
@@ -150,7 +150,20 @@ def test_relationships_need_the_contact_permissions(admin_crm: Crm, crm: Crm) ->
     with pytest.raises(PermissionDeniedError, match=CONTACT_WRITE):
         Crm(reader).add_relationship(maria.id, "household", luis.id)
     with pytest.raises(PermissionDeniedError, match=CONTACT_WRITE):
-        Crm(reader).remove_relationship(link.relationship_id)
+        Crm(reader).remove_relationship(maria.id, link.relationship_id)
     with pytest.raises(PermissionDeniedError, match=CONTACT_READ):
         Crm(outsider).contact_relationships(maria.id)
     assert related(Crm(reader), luis.id) == [("Spouse", "Maria Ortega")]
+
+
+def test_a_relationship_is_removed_only_through_a_contact_it_links(crm: Crm) -> None:
+    maria = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    luis = crm.create_contact({"kind": "person", "name": "Luis Ortega"})
+    bob = crm.create_contact({"kind": "person", "name": "Bob Smith"})
+    crm.add_relationship(maria.id, "spouse", luis.id)
+    [link] = crm.contact_relationships(maria.id)
+
+    with pytest.raises(NotFoundError):
+        crm.remove_relationship(bob.id, link.relationship_id)
+
+    assert related(crm, luis.id) == [("Spouse", "Maria Ortega")]

@@ -8,12 +8,7 @@ from django.test import Client
 
 from patron.core.crm import Crm
 from patron.core.models import Contact
-
-
-@pytest.fixture
-def staff_client(client: Client, staff_user: User) -> Client:
-    client.force_login(staff_user)
-    return client
+from patron.core.permissions import CONTACT_READ
 
 
 @pytest.fixture
@@ -94,8 +89,15 @@ def test_staff_remove_a_relationship_from_the_contact_page(
     staff_client: Client, crm: Crm, maria: Contact
 ) -> None:
     luis = crm.create_contact({"kind": "person", "name": "Luis Ortega"})
+    bob = crm.create_contact({"kind": "person", "name": "Bob Smith"})
     crm.add_relationship(maria.id, "spouse", luis.id)
     [link] = crm.contact_relationships(luis.id)
+
+    wrong_contact = staff_client.post(
+        f"/contacts/{bob.id}/relationships/{link.relationship_id}/remove/"
+    )
+    assert wrong_contact.status_code == 404
+    assert len(crm.contact_relationships(maria.id)) == 1
 
     staff_client.post(f"/contacts/{luis.id}/relationships/{link.relationship_id}/remove/")
 
@@ -131,7 +133,7 @@ def test_a_reader_sees_tags_and_relationships_but_cannot_change_them(
     luis = crm.create_contact({"kind": "person", "name": "Luis Ortega"})
     crm.add_tag(maria.id, "Donor")
     crm.add_relationship(maria.id, "spouse", luis.id)
-    reader_role = admin_crm.create_role("Reader", ["core:contact.read"])
+    reader_role = admin_crm.create_role("Reader", [CONTACT_READ])
     reader = User.objects.create_user(username="reader")
     admin_crm.create_group("Readers", role_ids=[reader_role.id], member_ids=[reader.id])
     client.force_login(reader)

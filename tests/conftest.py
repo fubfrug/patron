@@ -1,4 +1,4 @@
-"""Shared fixtures: an Admin, a staff user, and a `Crm` obtained for each.
+"""Shared fixtures: an Admin, a staff user, a `Crm` for each, and a signed-in staff client.
 
 Users get Permissions only through Groups (ADR 0005), so each fixture user joins a Group.
 The Admin joins the Admins Group the way an operator would, through `add_group_member`.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.test import Client
 
 from patron.core.crm import Crm
 
@@ -36,3 +37,9 @@ def staff_user(admin_crm: Crm) -> User:
 @pytest.fixture
 def crm(staff_user: User) -> Crm:
     return Crm(staff_user)
+
+
+@pytest.fixture
+def staff_client(client: Client, staff_user: User) -> Client:
+    client.force_login(staff_user)
+    return client

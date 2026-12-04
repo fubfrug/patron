@@ -14,8 +14,6 @@ def save_or_add_errors[Saved](
     """Save a bound, valid form through `Crm`. Show a refusal from `Crm` on the form.
 
     Returns None when there is nothing saved: an unbound form, an invalid one, or a refusal.
-    A save that succeeds but returns nothing also returns None, so such a caller checks
-    `form.errors` instead.
     """
     if not form.is_valid():
         return None

@@ -105,12 +105,6 @@ class Relationship(models.Model):
             ),
         ]
 
-    def label_for(self, contact_id: int) -> str:
-        """Name the other Contact as seen from the given side, such as "Employee"."""
-        if contact_id == self.contact_id:
-            return self.get_kind_display()
-        return self.RECIPROCAL_LABELS.get(self.kind, self.get_kind_display())
-
 
 class AuditEntry(models.Model):
     """One row of the audit trail, written only by the PostgreSQL audit trigger.

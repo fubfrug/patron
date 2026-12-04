@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from django.contrib.auth.models import User
 
+from patron.core.contact_search import SEARCH_RESULT_LIMIT
 from patron.core.crm import Crm
 from patron.core.permissions import CONTACT_READ, PermissionDeniedError
 
@@ -87,3 +88,14 @@ def test_search_needs_the_read_permission(crm: Crm, maria: int) -> None:
 
     with pytest.raises(PermissionDeniedError, match=CONTACT_READ):
         Crm(outsider).search_contacts("Maria")
+
+
+def test_search_returns_at_most_the_limit_in_name_order(crm: Crm) -> None:
+    for number in range(SEARCH_RESULT_LIMIT + 1):
+        crm.create_contact({"kind": "person", "name": f"Ortega {number:03d}"})
+
+    names = found(crm, "ortega")
+
+    assert len(names) == SEARCH_RESULT_LIMIT
+    assert names[0] == "Ortega 000"
+    assert names[-1] == f"Ortega {SEARCH_RESULT_LIMIT - 1:03d}"

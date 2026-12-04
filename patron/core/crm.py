@@ -7,17 +7,17 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import Exists, F, Func, OuterRef, Q, QuerySet, Value
+from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 from django.http import Http404
 
 from patron.core.audit_actor import audited_transaction
+from patron.core.contact_search import contacts_matching
 from patron.core.models import AuditEntry, Contact, Group, Relationship, Role, Tag
 from patron.core.permissions import (
     ACCESS_MANAGE,
@@ -42,10 +42,6 @@ EDITABLE_CONTACT_FIELDS = (
     "preferred_contact_method",
     "do_not_contact",
 )
-
-
-# A search query that could be a phone number: digits with the punctuation people type in one.
-PHONE_QUERY = re.compile(r"[\d\s().+-]*\d[\d\s().+-]*")
 
 
 class NotFoundError(Http404):
@@ -113,42 +109,27 @@ class Crm:
         return _find(Contact.objects.all(), contact_id, ContactNotFoundError)
 
     def search_contacts(self, query: str) -> list[Contact]:
-        """Find Contacts by name, preferred name, email, phone, or tag, sorted by name.
-
-        Name, preferred name, and email match any part, in any letter case. A tag matches
-        its whole name, in any letter case. A query of only digits and phone punctuation also
-        matches phone numbers by their digits, so "8175550100" finds "(817) 555-0100". A
-        blank query finds nothing.
-        """
+        """Find Contacts by name, email, phone, or tag. See `contacts_matching` for the rules."""
         self.require(CONTACT_READ)
-        query = query.strip()
-        if not query:
-            return []
-        matches = (
-            Q(name__icontains=query)
-            | Q(preferred_name__icontains=query)
-            | Q(email__icontains=query)
-            | Q(Exists(Tag.objects.filter(contact=OuterRef("pk"), name__iexact=query)))
-        )
-        if PHONE_QUERY.fullmatch(query):
-            matches |= Q(phone_digits__contains=re.sub(r"\D", "", query))
-        contacts = Contact.objects.annotate(phone_digits=_digits_of("phone"))
-        return list(contacts.filter(matches).order_by("name", "id"))
+        return list(contacts_matching(query))
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
         return list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
 
-    def add_tag(self, contact_id: int, name: str) -> None:
-        """Tag a Contact. A tag the Contact already has, in any letter case, changes nothing."""
+    def add_tag(self, contact_id: int, name: str) -> Tag:
+        """Tag a Contact. A tag the Contact already has, in any letter case, stays as it is."""
         self.require(CONTACT_WRITE)
         tag = Tag(contact_id=contact_id, name=name.strip())
         tag.full_clean(exclude=["contact"], validate_constraints=False)
         with audited_transaction(self._audit_actor):
             contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
-            if not _tags_named(contact.id, tag.name).exists():
-                tag.save()
+            existing = _tags_named(contact.id, tag.name).first()
+            if existing is not None:
+                return existing
+            tag.save()
+        return tag
 
     def remove_tag(self, contact_id: int, name: str) -> None:
         """Take a tag off a Contact, matching its name in any letter case."""
@@ -163,7 +144,7 @@ class Crm:
         tags = Tag.objects.filter(contact_id=contact_id).order_by(Lower("name"))
         return list(tags.values_list("name", flat=True))
 
-    def add_relationship(self, contact_id: int, kind: str, related_contact_id: int) -> None:
+    def add_relationship(self, contact_id: int, kind: str, related_contact_id: int) -> Relationship:
         """Record that the related Contact is the Contact's `kind`, such as its employer."""
         self.require(CONTACT_WRITE)
         relationship = Relationship(
@@ -174,18 +155,21 @@ class Crm:
             _find(Contact.objects.select_for_update(), related_contact_id, ContactNotFoundError)
             relationship.full_clean()
             relationship.save()
+        return relationship
 
-    def remove_relationship(self, relationship_id: int) -> None:
+    def remove_relationship(self, contact_id: int, relationship_id: int) -> None:
+        """Remove one of a Contact's Relationships, from whichever side it was recorded."""
         self.require(CONTACT_WRITE)
+        relationships = Relationship.objects.filter(_either_side(contact_id))
         with audited_transaction(self._audit_actor):
-            _find(Relationship.objects.all(), relationship_id, NotFoundError).delete()
+            _find(relationships, relationship_id, NotFoundError).delete()
 
     def contact_relationships(self, contact_id: int) -> list[RelatedContact]:
         """Return a Contact's Relationships from either side, sorted by label, then name."""
         self.require(CONTACT_READ)
-        relationships = Relationship.objects.filter(
-            Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
-        ).select_related("contact", "related_contact")
+        relationships = Relationship.objects.filter(_either_side(contact_id)).select_related(
+            "contact", "related_contact"
+        )
         links = [_as_seen_from(contact_id, relationship) for relationship in relationships]
         return sorted(links, key=lambda link: (link.label, link.contact.name))
 
@@ -272,16 +256,17 @@ def _tags_named(contact_id: int, name: str) -> QuerySet[Tag]:
     return Tag.objects.filter(contact_id=contact_id, name__iexact=name)
 
 
+def _either_side(contact_id: int) -> Q:
+    return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
+
+
 def _as_seen_from(contact_id: int, relationship: Relationship) -> RelatedContact:
-    other = relationship.related_contact
-    if contact_id == relationship.related_contact_id:
-        other = relationship.contact
-    return RelatedContact(relationship.id, relationship.label_for(contact_id), other)
-
-
-def _digits_of(field_name: str) -> Func:
-    """The field's value with everything but its digits removed, computed in PostgreSQL."""
-    return Func(F(field_name), Value(r"\D"), Value(""), Value("g"), function="regexp_replace")
+    """Name the other Contact and what it is to this one, such as "Employee"."""
+    if contact_id == relationship.contact_id:
+        label = relationship.get_kind_display()
+        return RelatedContact(relationship.id, label, relationship.related_contact)
+    label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, relationship.get_kind_display())
+    return RelatedContact(relationship.id, label, relationship.contact)
 
 
 def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:

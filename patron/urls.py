@@ -15,17 +15,14 @@ from patron.core.access_pages import (
     roles_page,
 )
 from patron.core.contact_pages import (
+    add_tag_page,
     contact_page,
     edit_contact_page,
     new_contact_page,
+    remove_tag_page,
     search_page,
 )
-from patron.core.tag_and_relationship_pages import (
-    add_tag_page,
-    new_relationship_page,
-    remove_relationship_page,
-    remove_tag_page,
-)
+from patron.core.relationship_pages import new_relationship_page, remove_relationship_page
 from patron.home_page import home_page
 
 urlpatterns = [
