@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpResponse
 from django.test import Client
 
 from patron.core.crm import Crm
@@ -31,6 +34,12 @@ def upload(client: Client, text: str = SHEET, encoding: str = "utf-8") -> str:
 def dry_run(client: Client, mapping: list[str]) -> str:
     columns = {f"column_{index}": name for index, name in enumerate(mapping)}
     return client.post("/contacts/import/dry-run/", columns).text
+
+
+def confirm(client: Client, dry_run_page: str) -> HttpResponse:
+    """Press the dry run page's Confirm button, sending the token the page holds."""
+    [token] = re.findall(r'name="dry_run" value="([^"]+)"', dry_run_page)
+    return client.post("/contacts/import/confirm/", {"dry_run": token})
 
 
 def test_the_mapping_page_lists_each_column_with_a_guessed_field(
@@ -75,15 +84,32 @@ def test_confirming_imports_the_rows_the_dry_run_showed(
     admin_client: Client, admin_crm: Crm
 ) -> None:
     upload(admin_client)
-    dry_run(admin_client, ["name", "email", "", ""])
+    preview = dry_run(admin_client, ["name", "email", "", ""])
 
-    page = admin_client.post("/contacts/import/confirm/").text
+    page = confirm(admin_client, preview).text
 
     [maria] = admin_crm.search_contacts("Maria Ortega")
     assert "The import is done" in page
     assert f'href="/contacts/{maria.id}/"' in page
     assert len(admin_crm.search_contacts("Jim Lee")) == 1
-    assert admin_client.post("/contacts/import/confirm/").url == "/contacts/import/"
+    assert confirm(admin_client, preview).url == "/contacts/import/"
+
+
+def test_confirming_an_older_dry_run_from_another_tab_is_refused(
+    admin_client: Client, admin_crm: Crm
+) -> None:
+    upload(admin_client, "Name\nAlice Ng\n")
+    alice_preview = dry_run(admin_client, ["name"])
+    upload(admin_client, "Name\nBob Ray\n")
+    bob_preview = dry_run(admin_client, ["name"])
+
+    stale = confirm(admin_client, alice_preview).text
+
+    assert "That dry run is out of date" in stale
+    assert admin_crm.search_contacts("Alice") == []
+    assert admin_crm.search_contacts("Bob") == []
+    confirm(admin_client, bob_preview)
+    assert len(admin_crm.search_contacts("Bob Ray")) == 1
 
 
 def test_a_mapping_that_cannot_work_is_shown_on_the_mapping_page(admin_client: Client) -> None:
@@ -120,10 +146,10 @@ def test_a_mapping_refused_at_confirm_goes_back_to_the_mapping_page(
     admin_crm.create_group("Importers", role_ids=[role.id], member_ids=[importer.id])
     client.force_login(importer)
     upload(client)
-    dry_run(client, ["name", "email", "", ""])
+    preview = dry_run(client, ["name", "email", "", ""])
     admin_crm.set_field_sensitive("email", sensitive=True)
 
-    page = client.post("/contacts/import/confirm/").text
+    page = confirm(client, preview).text
 
     assert "These are not fields you can import: email." in page
     assert admin_crm.search_contacts("Maria") == []

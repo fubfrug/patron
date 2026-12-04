@@ -58,6 +58,7 @@
     <p>A failed row is left out of the import. To bring it in, fix the file and upload it again.</p>
     <form method="post" action="{% url 'csv_import_confirm' %}">
       {% csrf_token %}
+      <input type="hidden" name="dry_run" value="{{ dry_run_token }}">
       <button type="submit">Confirm the import</button>
     </form>
     <p><a href="{% url 'csv_import' %}">Start again</a></p>

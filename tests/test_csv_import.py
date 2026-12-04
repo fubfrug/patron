@@ -191,3 +191,42 @@ def test_an_empty_file_is_refused(admin_crm: Crm, text: str, message: str) -> No
 def test_an_unknown_import_target_is_not_found(admin_crm: Crm) -> None:
     with pytest.raises(NotFoundError):
         admin_crm.dry_run_import("donations", TWO_PEOPLE, ["name", "email"])
+
+
+def test_a_quote_never_closed_fails_its_row_instead_of_swallowing_the_rest(
+    admin_crm: Crm,
+) -> None:
+    sheet = 'Name\nMaria Ortega\n"Alice\nBob\n'
+
+    report = admin_crm.dry_run_import("contacts", sheet, ["name"])
+
+    assert [row.contact.heading for row in report.new_contacts] == ["Maria Ortega"]
+    assert [(row.line, row.reason) for row in report.failed_rows] == [
+        (3, "A quote on this line is never closed, so the rest of the file could not be read.")
+    ]
+
+
+def test_a_stray_quote_fails_its_row_and_the_next_rows_still_import(admin_crm: Crm) -> None:
+    sheet = 'Name,Email\n"Al"ice,alice@example.org\nJames Lee,james@example.org\n'
+
+    report = admin_crm.dry_run_import("contacts", sheet, ["name", "email"])
+
+    assert [row.contact.heading for row in report.new_contacts] == ["James Lee"]
+    assert [(row.line, row.reason) for row in report.failed_rows] == [
+        (2, "The row's quotes do not pair up, so its cells could not be read.")
+    ]
+
+
+def test_a_cell_longer_than_the_csv_modules_default_limit_still_reads(admin_crm: Crm) -> None:
+    sheet = "Name,Notes\nAlice Ng," + "x" * 200_000 + "\nBob Ray,ok\n"
+
+    report = admin_crm.dry_run_import("contacts", sheet, ["name", ""])
+
+    assert [row.contact.heading for row in report.new_contacts] == ["Alice Ng", "Bob Ray"]
+
+
+def test_a_file_over_the_size_limit_is_refused(admin_crm: Crm) -> None:
+    sheet = "Name\n" + "Maria Ortega\n" * 500_000
+
+    with pytest.raises(ValidationError, match="Split the file: an import takes at most 5 MB."):
+        admin_crm.dry_run_import("contacts", sheet, ["name"])
