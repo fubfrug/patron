@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -17,7 +18,12 @@ from django.http import Http404
 
 from patron.core.audit_actor import audited_transaction
 from patron.core.contact_fields import contact_field_names, set_field_values
-from patron.core.contact_layout import SectionSpec, layout_sections, offered_items
+from patron.core.contact_layout import (
+    SectionSpec,
+    layout_sections,
+    offered_items,
+    section_spec,
+)
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
@@ -71,12 +77,17 @@ class Crm:
         self._actor = actor
         self._audit_actor = f"user:{actor.pk}"
 
-    def permissions(self) -> frozenset[str]:
-        """Return every Permission the actor holds through the Roles of their Groups."""
+    @cached_property
+    def _permissions(self) -> frozenset[str]:
+        """Every Permission the actor holds, read once, since a `Crm` lives for one request."""
         role_permissions = Role.objects.filter(groups__members=self._actor).values_list(
             "permissions", flat=True
         )
         return frozenset(name for names in role_permissions for name in names)
+
+    def permissions(self) -> frozenset[str]:
+        """Return every Permission the actor holds through the Roles of their Groups."""
+        return self._permissions
 
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""
@@ -129,15 +140,10 @@ class Crm:
         return NoteRecord.from_note(note)
 
     def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
-        """Mark a Contact field Sensitive, or Standard again."""
+        """Mark one Contact field Sensitive, or Standard again, and leave the others as they are."""
         self.require(ACCESS_MANAGE)
-        if field_name not in contact_field_names():
-            raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
-        with audited_transaction(self._audit_actor):
-            if sensitive:
-                SensitiveField.objects.get_or_create(field_name=field_name)
-            else:
-                SensitiveField.objects.filter(field_name=field_name).delete()
+        current = hidden_field_names(can_read_sensitive=False)
+        self.set_sensitive_fields(current | {field_name} if sensitive else current - {field_name})
 
     def add_custom_field(self, name: str, label: str) -> CustomField:
         """Add a text field that staff can fill in on every Contact, such as "precinct"."""
@@ -157,7 +163,7 @@ class Crm:
         return [
             FieldSetting(item.name, item.label, item.name in sensitive)
             for item in offered_items().values()
-            if not item.panel_template
+            if not item.is_panel
         ]
 
     def set_sensitive_fields(self, field_names: Collection[str]) -> frozenset[str]:
@@ -176,7 +182,7 @@ class Crm:
         """Return the Contact page layout for one Contact kind, sections in order."""
         self.require(CONTACT_READ)
         sections = LayoutSection.objects.filter(contact_kind=kind).order_by("position")
-        return tuple((section.title, tuple(section.item_names)) for section in sections)
+        return tuple(section_spec(section) for section in sections)
 
     def set_contact_layout(
         self, kind: str, sections: Sequence[SectionSpec]
@@ -187,7 +193,7 @@ class Crm:
         with audited_transaction(self._audit_actor):
             LayoutSection.objects.filter(contact_kind=kind).delete()
             LayoutSection.objects.bulk_create(rows)
-        return tuple((row.title, tuple(row.item_names)) for row in rows)
+        return tuple(section_spec(row) for row in rows)
 
     def _require_writable(self, fields: Mapping[str, object]) -> None:
         """Check that the actor may write these Contact fields, Sensitive ones included."""

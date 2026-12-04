@@ -73,7 +73,8 @@ def sensitive_fields_page(request: HttpRequest) -> HttpResponse:
     crm = Crm(request.user)
     fields = crm.field_settings()
     form = SensitiveFieldsForm(fields, request.POST)
-    if save_or_add_errors(form, lambda data: crm.set_sensitive_fields(data["sensitive"])):
+    saved = save_or_add_errors(form, lambda data: crm.set_sensitive_fields(data["sensitive"]))
+    if saved is not None:
         return redirect("contact_fields")
     return _render_fields(request, fields, CustomFieldForm(), form)
 
@@ -96,7 +97,8 @@ def contact_layout_page(request: HttpRequest, kind: str) -> HttpResponse:
         raise Http404(kind)
     initial = {"layout": layout_text(crm.contact_layout(kind))}
     form = LayoutForm(request.POST or None, initial=initial)
-    if save_or_add_errors(form, lambda data: crm.set_contact_layout(kind, data["layout"])):
+    saved = save_or_add_errors(form, lambda data: crm.set_contact_layout(kind, data["layout"]))
+    if saved is not None:
         return redirect("contact_layout", kind=kind)
     context = {
         "form": form,

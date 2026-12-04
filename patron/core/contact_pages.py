@@ -16,9 +16,8 @@ from django.views.decorators.http import require_POST
 from patron.core.contact_fields import (
     CORE_CONTACT_FIELDS,
     CUSTOM_VALUE_MAX_LENGTH,
-    custom_field_labels,
 )
-from patron.core.contact_layout import arrange
+from patron.core.contact_layout import arrange, offered_items
 from patron.core.crm import Crm
 from patron.core.models import Contact
 
@@ -33,9 +32,9 @@ def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
         Contact, fields=[name for name in writable if name in CORE_CONTACT_FIELDS]
     )
     custom_boxes = {
-        name: forms.CharField(label=label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
-        for name, label in custom_field_labels().items()
-        if name in writable
+        name: forms.CharField(label=item.label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
+        for name, item in offered_items().items()
+        if name in writable and name not in CORE_CONTACT_FIELDS
     }
     return type("ContactForm", (core_form,), custom_boxes)
 

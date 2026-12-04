@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
+from django.utils.text import capfirst
 
 from patron.core.contact_fields import CORE_CONTACT_FIELDS, custom_field_labels
 from patron.core.contact_record import ContactRecord
@@ -20,17 +21,25 @@ from patron.core.models import Contact, LayoutSection
 # One section of a layout: its title, and the names of its items in order.
 type SectionSpec = tuple[str, tuple[str, ...]]
 
-# Fields whose value the Contact page shows as a link, with the link's scheme.
+# Core fields whose value the Contact page shows as a link, with the link's scheme.
 LINKED_FIELDS = {"email": "mailto:", "phone": "tel:"}
 
 
 @dataclass(frozen=True)
 class OfferedItem:
-    """A field or panel an Admin may place. A panel names the template that draws it."""
+    """A field or panel an Admin may place. A panel names the template that draws it.
+
+    A field with a link scheme shows its value as a link, such as `tel:` for a phone.
+    """
 
     name: str
     label: str
     panel_template: str = ""
+    link_scheme: str = ""
+
+    @property
+    def is_panel(self) -> bool:
+        return bool(self.panel_template)
 
 
 CORE_PANELS = (OfferedItem("notes", "Notes", "core/notes_panel.html"),)
@@ -39,11 +48,19 @@ CORE_PANELS = (OfferedItem("notes", "Notes", "core/notes_panel.html"),)
 def offered_items() -> dict[str, OfferedItem]:
     """Return every item an Admin may place, by name. Names are unique across all sources."""
     core_fields = [
-        OfferedItem(name, str(Contact._meta.get_field(name).verbose_name).capitalize())
+        OfferedItem(
+            name,
+            capfirst(Contact._meta.get_field(name).verbose_name),
+            link_scheme=LINKED_FIELDS.get(name, ""),
+        )
         for name in CORE_CONTACT_FIELDS
     ]
     custom_fields = [OfferedItem(name, label) for name, label in custom_field_labels().items()]
     return {item.name: item for item in [*core_fields, *custom_fields, *CORE_PANELS]}
+
+
+def section_spec(section: LayoutSection) -> SectionSpec:
+    return (section.title, tuple(section.item_names))
 
 
 def layout_sections(kind: str, sections: Sequence[SectionSpec]) -> list[LayoutSection]:
@@ -115,10 +132,10 @@ def arrange(record: ContactRecord, layout: Sequence[SectionSpec]) -> tuple[Shown
 
 
 def _shown_item(record: ContactRecord, item: OfferedItem) -> ShownItem | None:
-    if item.panel_template:
+    if item.is_panel:
         return ShownItem(item.label, panel_template=item.panel_template)
     if record.fields.get(item.name) in (None, "", False):
         return None
     value = record.display[item.name]
-    link = LINKED_FIELDS.get(item.name, "")
-    return ShownItem(item.label, value, f"{link}{value}" if link else "")
+    link = f"{item.link_scheme}{value}" if item.link_scheme else ""
+    return ShownItem(item.label, value, link)

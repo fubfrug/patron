@@ -37,13 +37,9 @@ def custom_field_labels() -> dict[str, str]:
     return dict(CustomField.objects.order_by("id").values_list("name", "label"))
 
 
-def custom_field_names() -> tuple[str, ...]:
-    return tuple(custom_field_labels())
-
-
 def contact_field_names() -> tuple[str, ...]:
     """Return every field staff may set: the core fields, then custom fields, oldest first."""
-    return CORE_CONTACT_FIELDS + custom_field_names()
+    return CORE_CONTACT_FIELDS + tuple(custom_field_labels())
 
 
 def field_value(contact: Contact, field_name: str) -> object:
@@ -66,9 +62,10 @@ def set_field_values(contact: Contact, fields: Mapping[str, object]) -> list[str
             columns.append(field_name)
             continue
         _check_custom_value(field_name, value)
-        custom_values[field_name] = value
-        if not value:
-            del custom_values[field_name]
+        if value:
+            custom_values[field_name] = value
+        else:
+            custom_values.pop(field_name, None)
     if custom_values != contact.custom_values:
         contact.custom_values = custom_values
         columns.append("custom_values")

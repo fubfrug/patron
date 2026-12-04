@@ -114,3 +114,17 @@ def test_the_setup_pages_require_sign_in(client: Client, db: None, path: str) ->
 
     assert response.status_code == 302
     assert response.url.startswith("/accounts/login/")
+
+
+def test_clearing_every_sensitive_field_and_emptying_a_layout_both_save(
+    admin_client: Client, admin_crm: Crm
+) -> None:
+    admin_crm.set_field_sensitive("phone", sensitive=True)
+
+    cleared = admin_client.post("/setup/fields/sensitive/", {})
+    emptied = admin_client.post("/setup/layout/person/", {"layout": ""})
+
+    assert cleared.status_code == 302
+    assert emptied.status_code == 302
+    assert all(not field.is_sensitive for field in admin_crm.field_settings())
+    assert admin_crm.contact_layout("person") == ()
