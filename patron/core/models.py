@@ -134,6 +134,28 @@ class ContactMerge(models.Model):
         db_table = "contact_merges"
 
 
+class ContactErasure(models.Model):
+    """The record an erasure leaves: what was erased from one Contact. Its audit row says when.
+
+    It holds column names and counts, never the erased content.
+    """
+
+    contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+    erased_fields = ArrayField(
+        models.CharField(max_length=100),
+        help_text="The Contact columns that held a value. `custom_values` covers custom fields.",
+    )
+    notes_erased = models.PositiveIntegerField()
+    tags_erased = models.PositiveIntegerField()
+    relationships_erased = models.PositiveIntegerField()
+    plugins = ArrayField(
+        models.CharField(max_length=100), help_text="The plugins whose erase handler ran."
+    )
+
+    class Meta:
+        db_table = "contact_erasures"
+
+
 class Note(models.Model):
     """A dated note about a Contact, kept with its author.
 

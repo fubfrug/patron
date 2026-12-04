@@ -2,42 +2,24 @@
 
 `Crm.merge_contacts` checks the Permission, locks both Contacts, and opens the transaction.
 This module does the moving inside that transaction: the core's records first, then each
-plugin's, through the merge handler the plugin registered.
-
-A plugin registers its handler once, when Django loads it, usually in `AppConfig.ready()`:
-
-    register_merge_handler("donations", move_donations)
-
-A handler takes the kept and the absorbed Contact ids. It moves its plugin's records and does
-no outside I/O, because the merge may still roll back after it returns.
+plugin's, through the merge handler the plugin registered in `plugin_handlers`.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 
 from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
 from patron.core.models import Contact, ContactMerge, Note, Relationship, Tag
-from patron.core.plugin_registry import installed_manifests_in_requires_order
+from patron.core.plugin_handlers import MERGE, PluginHandlerError, run_handlers
 
 logger = logging.getLogger(__name__)
-
-type MergeHandler = Callable[[int, int], None]
-
-# Each plugin's merge handler, by plugin name.
-_merge_handlers: dict[str, MergeHandler] = {}
 
 
 class MergeFailedError(Exception):
     """A plugin's records could not follow the merge, so the merge changed nothing."""
-
-
-def register_merge_handler(plugin: str, handler: MergeHandler) -> None:
-    """Run `handler(kept_id, absorbed_id)` in every merge while the plugin is installed."""
-    _merge_handlers[plugin] = handler
 
 
 def move_records(kept_id: int, absorbed_id: int) -> None:
@@ -55,23 +37,12 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
 
 
 def _run_plugin_handlers(kept_id: int, absorbed_id: int) -> None:
-    """Run the handler of each installed plugin, a plugin after every plugin it requires.
-
-    A disabled plugin's handler runs too: its records stay, so they must follow the Contact.
-    """
-    for manifest in installed_manifests_in_requires_order():
-        handler = _merge_handlers.get(manifest.name)
-        if handler is None:
-            continue
-        # A handler is plugin code and may fail in any way. Each failure means the same thing:
-        # the merge stops and changes nothing.
-        try:
-            handler(kept_id, absorbed_id)
-        except Exception as error:
-            logger.exception(f"The {manifest.name} merge handler failed")
-            raise MergeFailedError(
-                f"Merge failed: {manifest.name} could not move its records."
-            ) from error
+    try:
+        run_handlers(MERGE, kept_id, absorbed_id)
+    except PluginHandlerError as error:
+        raise MergeFailedError(
+            f"Merge failed: {error.plugin} could not move its records."
+        ) from error
 
 
 def _leave_tombstone(kept_id: int, absorbed_id: int) -> None:

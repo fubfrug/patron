@@ -5,13 +5,14 @@ from __future__ import annotations
 import pytest
 from pytest_django.fixtures import Settings
 
-from patron.core.contact_merge import MergeFailedError, register_merge_handler
+from patron.core.contact_merge import MergeFailedError
 from patron.core.crm import Crm
 from patron.core.models import AuditEntry
 from patron.core.plugin_discovery import DiscoveredPlugin
+from patron.core.plugin_handlers import register_merge_handler
 from patron.core.plugin_manifest import parse_manifest
 
-pytestmark = pytest.mark.usefixtures("no_merge_handlers")
+pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
 
 @pytest.fixture

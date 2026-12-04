@@ -16,6 +16,7 @@ from patron.core.contact_fields import CORE_CONTACT_FIELDS, field_value
 from patron.core.models import (
     AuditEntry,
     Contact,
+    ContactErasure,
     ContactMerge,
     Note,
     Relationship,
@@ -110,24 +111,30 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
 
     An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
     and an update that changed only Sensitive fields is left out, so no empty entry hints at
-    it. An entry from a table in `STANDARD_TABLES` stays whole. An entry from any other table
-    is left out, until that table says how to hide its Sensitive data: an unknown table fails
-    closed instead of leaking.
+    it. An erasure entry loses the names of Sensitive fields, so it never says whether one
+    held a value. An entry from a table in `STANDARD_TABLES` stays whole. An entry from any
+    other table is left out, until that table says how to hide its Sensitive data: an
+    unknown table fails closed instead of leaking.
     """
     if can_read_sensitive:
         return entries
     hidden_fields = hidden_field_names(can_read_sensitive=False)
     sensitive_notes = _sensitive_note_ids(entries)
-    visible = []
-    for entry in entries:
-        if entry.table_name in STANDARD_TABLES:
-            visible.append(entry)
-        elif entry.table_name == Note._meta.db_table:
-            if entry.row_id not in sensitive_notes:
-                visible.append(entry)
-        elif entry.table_name == Contact._meta.db_table and _hide_fields(entry, hidden_fields):
-            visible.append(entry)
-    return visible
+    return [entry for entry in entries if _shown(entry, hidden_fields, sensitive_notes)]
+
+
+def _shown(entry: AuditEntry, hidden_fields: frozenset[str], sensitive_notes: set[int]) -> bool:
+    """Say whether a reader without Sensitive access sees the entry. Drop its hidden fields."""
+    if entry.table_name in STANDARD_TABLES:
+        return True
+    if entry.table_name == Note._meta.db_table:
+        return entry.row_id not in sensitive_notes
+    if entry.table_name == Contact._meta.db_table:
+        return _hide_fields(entry, hidden_fields)
+    if entry.table_name == ContactErasure._meta.db_table:
+        _hide_erased_fields(entry, hidden_fields)
+        return True
+    return False
 
 
 def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
@@ -140,6 +147,13 @@ def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
         return False
     entry.changes = shown
     return True
+
+
+def _hide_erased_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> None:
+    """Drop the hidden fields from the list of fields an erasure entry says it erased."""
+    erased_fields = entry.changes["erased_fields"]
+    shown = [name for name in erased_fields["new"] if name not in hidden_fields]
+    entry.changes["erased_fields"] = {**erased_fields, "new": shown}
 
 
 def _visible_changes(

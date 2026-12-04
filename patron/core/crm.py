@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.db.models.functions import Lower
 
-from patron.core import contact_merge, plugin_lifecycle
+from patron.core import contact_erasure, contact_merge, plugin_lifecycle
 from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_fields import contact_field_names, set_field_values
@@ -38,6 +38,7 @@ from patron.core.models import (
     Tag,
 )
 from patron.core.permissions import (
+    CONTACT_ERASE,
     CONTACT_READ,
     CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
@@ -269,6 +270,19 @@ class Crm(ContactSetupOperations, AccessAdministration):
         with audited_transaction(self._audit_actor):
             _lock_contacts(kept_id, absorbed_id)
             contact_merge.move_records(kept_id, absorbed_id)
+
+    def erase_contact(self, contact_id: int) -> None:
+        """Honor a request to be forgotten: erase the Contact's personal details.
+
+        The core keeps the name and mailing address, and each plugin keeps what the law
+        requires. A `ContactErasure` record, and its audit row, show what was erased and when.
+        Every step happens in one transaction, so a plugin's failure, `EraseFailedError`,
+        changes nothing.
+        """
+        self.require(CONTACT_ERASE)
+        with audited_transaction(self._audit_actor):
+            _lock_contacts(contact_id)
+            contact_erasure.erase_records(contact_id)
 
     def list_plugins(self) -> list[PluginStatus]:
         self.require(PLUGIN_MANAGE)

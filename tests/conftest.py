@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import Client
 
-from patron.core import contact_merge
+from patron.core import plugin_handlers
 from patron.core.crm import Crm
 
 
@@ -56,9 +56,10 @@ def staff_client(client: Client, staff_user: User) -> Client:
 
 
 @pytest.fixture
-def no_merge_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Empty the merge handler registry, so a handler a test registers stays in that test.
+def no_plugin_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Empty the handler registry, so a handler a test registers stays in that test.
 
-    Without it, the registry holds the widgets plugin's own handler.
+    Without it, the registry holds the widgets plugin's own handlers.
     """
-    monkeypatch.setattr(contact_merge, "_merge_handlers", {})
+    empty = {plugin_handlers.MERGE: {}, plugin_handlers.ERASE: {}}
+    monkeypatch.setattr(plugin_handlers, "_handlers", empty)
