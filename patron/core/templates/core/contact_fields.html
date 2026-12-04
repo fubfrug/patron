@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Contact fields · Patron{% endblock %}
+{% block content %}
+  <h1>Contact fields</h1>
+  <p>Arrange the Contact page for <a href="{% url 'contact_layout' 'person' %}">people</a> or <a href="{% url 'contact_layout' 'organization' %}">organizations</a>.</p>
+  <h2>Sensitive fields</h2>
+  <p>Only people with the Permission <code>core:contact.read_sensitive</code> can read or write a Sensitive field. Everyone else does not see it at all. Every other field is Standard.</p>
+  <form method="post" action="{% url 'sensitive_fields' %}">
+    {% csrf_token %}
+    {{ sensitive_form.as_div }}
+    <p><button type="submit">Save</button></p>
+  </form>
+  <h2>Add a custom field</h2>
+  <p>A custom field holds text. Staff fill it in on any Contact. Place it in a layout to show it on the Contact page.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Add field</button></p>
+  </form>
+{% endblock %}
