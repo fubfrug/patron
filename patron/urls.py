@@ -15,7 +15,12 @@ from patron.core.access_pages import (
     role_page,
     roles_page,
 )
-from patron.core.contact_pages import contact_page, edit_contact_page, new_contact_page
+from patron.core.contact_pages import (
+    add_note_page,
+    contact_page,
+    edit_contact_page,
+    new_contact_page,
+)
 from patron.core.invitation_pages import accept_invitation_page
 from patron.core.two_step_pages import SignInView, sign_in_code_page, two_step_page
 from patron.home_page import home_page
@@ -30,6 +35,7 @@ urlpatterns = [
     path("contacts/new/", new_contact_page, name="new_contact"),
     path("contacts/<int:contact_id>/", contact_page, name="contact"),
     path("contacts/<int:contact_id>/edit/", edit_contact_page, name="edit_contact"),
+    path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),

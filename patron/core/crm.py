@@ -16,11 +16,27 @@ from django.http import Http404
 from django.utils import timezone
 
 from patron.core.audit_actor import audited_transaction, user_actor
+from patron.core.contact_record import (
+    ContactRecord,
+    NoteRecord,
+    contact_record,
+    hidden_field_names,
+    visible_history,
+)
 from patron.core.invitations import new_token, send_invitation_email
-from patron.core.models import AuditEntry, Contact, Group, Invitation, Role
+from patron.core.models import (
+    AuditEntry,
+    Contact,
+    Group,
+    Invitation,
+    Note,
+    Role,
+    SensitiveField,
+)
 from patron.core.permissions import (
     ACCESS_MANAGE,
     CONTACT_READ,
+    CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
     PermissionDeniedError,
 )
@@ -77,35 +93,84 @@ class Crm:
         if permission not in self.permissions():
             raise PermissionDeniedError(permission)
 
-    def create_contact(self, fields: Mapping[str, object]) -> Contact:
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(fields)
+    def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+        self._require_writable(fields)
         contact = Contact(**fields)
         contact.full_clean()
         with audited_transaction(self._audit_actor):
             contact.save()
-        return contact
+        return self._record(contact)
 
-    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> Contact:
+    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> ContactRecord:
         """Change the given fields of one Contact and leave the rest as they are."""
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(changes)
+        self._require_writable(changes)
         with audited_transaction(self._audit_actor):
             contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
             for field_name, value in changes.items():
                 setattr(contact, field_name, value)
             contact.full_clean()
             contact.save(update_fields=list(changes))
-        return contact
+        return self._record(contact)
 
-    def get_contact(self, contact_id: int) -> Contact:
+    def get_contact(self, contact_id: int) -> ContactRecord:
         self.require(CONTACT_READ)
-        return _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        return self._record(_find(Contact.objects.all(), contact_id, ContactNotFoundError))
+
+    def writable_contact_fields(self) -> tuple[str, ...]:
+        """Return the Contact fields the actor may set, in the order the pages show them."""
+        self.require(CONTACT_WRITE)
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
+
+    def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
+        """Add a note to a Contact, written now by the actor. Older notes stay as they are.
+
+        A Sensitive note also needs `core:contact.read_sensitive`, which covers writing
+        Sensitive data as well as reading it.
+        """
+        self.require(CONTACT_WRITE)
+        if sensitive:
+            self.require(CONTACT_READ_SENSITIVE)
+        contact = _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        note = Note(contact=contact, author=self._actor, text=text, is_sensitive=sensitive)
+        note.full_clean()
+        with audited_transaction(self._audit_actor):
+            note.save()
+        return NoteRecord.from_note(note)
+
+    def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
+        """Mark a Contact field Sensitive, or Standard again."""
+        self.require(ACCESS_MANAGE)
+        if field_name not in EDITABLE_CONTACT_FIELDS:
+            raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
+        with audited_transaction(self._audit_actor):
+            if sensitive:
+                SensitiveField.objects.get_or_create(field_name=field_name)
+            else:
+                SensitiveField.objects.filter(field_name=field_name).delete()
+
+    def _require_writable(self, fields: Mapping[str, object]) -> None:
+        """Check that the actor may write these Contact fields, Sensitive ones included."""
+        self.require(CONTACT_WRITE)
+        _refuse_uneditable_fields(fields)
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        if not hidden.isdisjoint(fields):
+            raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
+
+    def can_read_sensitive(self) -> bool:
+        """Say whether the actor may read, and so also write, Sensitive fields and notes."""
+        return CONTACT_READ_SENSITIVE in self.permissions()
+
+    def _record(self, contact: Contact) -> ContactRecord:
+        return contact_record(
+            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
+        )
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
-        return list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
     def list_roles(self) -> list[Role]:
         self.require(ACCESS_MANAGE)

@@ -14,7 +14,7 @@ audit_roles_and_groups = import_module("patron.core.migrations.0005_audit_roles_
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0006_preset_roles")]
+    dependencies = [("core", "0009_sensitive_fields")]
 
     operations = [
         migrations.CreateModel(
