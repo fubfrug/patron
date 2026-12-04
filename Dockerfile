@@ -1,4 +1,10 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
+
+# pg_dump must match the PostgreSQL 17 server in compose.yaml. restic encrypts the backups and
+# writes them to off-site storage. Debian trixie ships both.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends postgresql-client-17 restic \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /bin/uv
 
@@ -6,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
-    PATH="/opt/venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH" \
+    RESTIC_CACHE_DIR=/tmp/restic-cache
 
 WORKDIR /app
 
@@ -15,11 +22,12 @@ RUN uv sync --locked --no-dev --no-install-project
 
 COPY manage.py ./
 COPY patron ./patron
+COPY deploy ./deploy
 
 RUN useradd --system --no-create-home patron
 USER patron
 
 EXPOSE 8000
 
-# Apply migrations on every start, so a new image needs no manual step.
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn patron.wsgi --bind 0.0.0.0:8000"]
+# Take a backup if an upgrade is pending, apply migrations, then start the web server.
+CMD ["deploy/start.sh"]
