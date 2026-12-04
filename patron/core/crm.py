@@ -15,10 +15,11 @@ from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.db.models.functions import Lower
 
-from patron.core import contact_erasure, contact_merge, plugin_lifecycle
+from patron.core import contact_erasure, contact_matching, contact_merge, plugin_lifecycle
 from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_fields import contact_field_names, set_field_values
+from patron.core.contact_matching import MatchOutcome, MatchResult, SuggestedMatchRecord
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
@@ -36,6 +37,7 @@ from patron.core.models import (
     Note,
     Relationship,
     Role,
+    SuggestedMatch,
     Tag,
 )
 from patron.core.permissions import (
@@ -54,6 +56,10 @@ from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_
 
 # The fields a search result or a Relationship shows of a Contact, when the reader may see them.
 SUMMARY_FIELDS = ("name", "form_of_address", "phone")
+
+# The fields a Suggested match shows of each Contact, when the reader may see them, so staff
+# can tell whether the two are the same.
+MATCH_FIELDS = ("name", "email", "phone", "street_address", "city", "postal_code")
 
 
 @dataclass(frozen=True)
@@ -103,13 +109,77 @@ class Crm(ContactSetupOperations, AccessAdministration):
             raise PermissionDeniedError(permission)
 
     def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+        contact = self._valid_new_contact(fields)
+        with audited_transaction(self._audit_actor):
+            contact.save()
+        return self._record(contact)
+
+    def _valid_new_contact(self, fields: Mapping[str, object]) -> Contact:
+        """Check the Permissions and the values for a new Contact, and build it unsaved."""
         self._require_writable(fields)
         contact = Contact()
         set_field_values(contact, fields)
         contact.full_clean()
+        return contact
+
+    def find_or_suggest(self, fields: Mapping[str, object]) -> MatchResult:
+        """Return the Contact these details belong to, creating one when none clearly does.
+
+        See `contact_matching` for the rules. A new Contact that resembles existing ones comes
+        back with outcome suggested, and staff then confirm or reject each Suggested match.
+        The details are validated as a new Contact's would be, even when they match. Spaces
+        around the email are dropped first, as matching ignores them.
+        """
+        self.require(CONTACT_READ)
+        if "email" in fields:
+            fields = {**fields, "email": str(fields["email"] or "").strip()}
+        contact = self._valid_new_contact(fields)
         with audited_transaction(self._audit_actor):
+            contact_matching.lock_matching()
+            found = contact_matching.candidates(fields)
+            if found.matched is not None:
+                return MatchResult(self._record(found.matched), MatchOutcome.MATCHED)
             contact.save()
-        return self._record(contact)
+            contact_matching.suggest(contact.id, found.suggested)
+        outcome = MatchOutcome.SUGGESTED if found.suggested else MatchOutcome.CREATED
+        return MatchResult(self._record(contact), outcome)
+
+    def suggested_matches(self) -> list[SuggestedMatchRecord]:
+        """Return the Suggested matches waiting for staff, oldest first."""
+        self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
+        matches = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
+        matches = matches.select_related("contact", "matched_contact").order_by(
+            "suggested_at", "id"
+        )
+        return [
+            SuggestedMatchRecord(
+                match.id,
+                contact_summary(match.contact, MATCH_FIELDS, hidden),
+                contact_summary(match.matched_contact, MATCH_FIELDS, hidden),
+                contact_matching.visible_reason(match, hidden),
+            )
+            for match in matches
+        ]
+
+    def resolve_suggested_match(self, match_id: int, *, confirm: bool) -> None:
+        """Confirm a Suggested match, which merges the new Contact into the existing one, or
+        reject it, which keeps both and stops the pair being suggested again.
+
+        A match that is no longer waiting raises `NotFoundError`.
+        """
+        self.require(CONTACT_WRITE)
+        pending = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
+        with audited_transaction(self._audit_actor):
+            # Every merge takes the matching lock first, so while this transaction holds it,
+            # no merge can move or delete the match.
+            contact_matching.lock_matching()
+            match = find_record(pending.select_for_update(), match_id, NotFoundError)
+            if confirm:
+                self.merge_contacts(match.matched_contact_id, match.contact_id)
+                return
+            match.status = SuggestedMatch.Status.REJECTED
+            match.save(update_fields=["status"])
 
     def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> ContactRecord:
         """Change the given fields of one Contact and leave the rest as they are."""
@@ -274,6 +344,7 @@ class Crm(ContactSetupOperations, AccessAdministration):
         if kept_id == absorbed_id:
             raise ValidationError("Choose two different Contacts to merge.")
         with audited_transaction(self._audit_actor):
+            contact_matching.lock_matching()
             _lock_contacts(kept_id, absorbed_id)
             contact_merge.move_records(kept_id, absorbed_id)
 

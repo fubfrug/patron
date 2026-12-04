@@ -12,6 +12,7 @@ import logging
 from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
+from patron.core.contact_matching import move_suggested_matches
 from patron.core.models import Contact, ContactErasure, ContactMerge, Note, Relationship, Tag
 from patron.core.plugin_handlers import PluginHandlerError, run_merge_handlers
 
@@ -33,6 +34,7 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
     ContactErasure.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
     _move_tags(kept_id, absorbed_id)
     _move_relationships(kept_id, absorbed_id)
+    move_suggested_matches(kept_id, absorbed_id)
     _run_plugin_handlers(kept_id, absorbed_id)
     _leave_tombstone(kept_id, absorbed_id)
 

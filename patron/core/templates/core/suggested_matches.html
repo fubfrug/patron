@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Suggested matches · Patron{% endblock %}
+{% block content %}
+  <h1>Suggested matches</h1>
+  <p>Each pair below may be one person recorded twice. If they are the same, confirm: the newer Contact merges into the older one, which cannot be undone. If they are different, reject: the pair is never suggested again.</p>
+  {% if error %}<p class="errorlist">{{ error }}</p>{% endif %}
+  <ul class="rows">
+    {% for match in matches %}
+      <li>
+        <div>
+          <strong>{{ match.reason }}</strong>
+          {% for contact in match.pair %}
+            <p>
+              <a href="{% url 'contact' contact.id %}">{{ contact.heading }}</a>
+              {% for name, value in contact.display.items %}{% if name != "name" and value %}<br>{{ value }}{% endif %}{% endfor %}
+            </p>
+          {% endfor %}
+        </div>
+        <form method="post" action="{% url 'resolve_suggested_match' match.id %}" class="inline">
+          {% csrf_token %}
+          <button type="submit" name="decision" value="confirm">Same person</button>
+          <button type="submit" name="decision" value="reject">Different people</button>
+        </form>
+      </li>
+    {% empty %}
+      <li>No Suggested matches are waiting.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}
