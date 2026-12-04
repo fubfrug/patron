@@ -140,7 +140,8 @@ class Crm:
         role_id: int,
         name: str,
         permissions: Collection[str],
-        requires_two_step: bool = False,
+        *,
+        requires_two_step: bool,
     ) -> Role:
         """Replace a Role's name, Permissions, and two-step requirement. A preset is refused."""
         self.require(ACCESS_MANAGE)
@@ -209,8 +210,9 @@ class Crm:
         _refuse_address_with_account(email)
         token, token_hash = new_token()
         with audited_transaction(self._audit_actor):
-            invitation = Invitation.objects.select_for_update().filter(email=email).first()
-            invitation = invitation or Invitation(email=email)
+            invitation = Invitation.objects.select_for_update().filter(
+                email=email
+            ).first() or Invitation(email=email)
             invitation.token_hash = token_hash
             invitation.invited_at = timezone.now()
             invitation.accepted_at = None

@@ -16,14 +16,10 @@ from django.contrib.auth import logout
 from django.contrib.auth.views import LogoutView, redirect_to_login
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
+from django_otp import user_has_device
 
 from patron.core.crm import Crm
-from patron.core.two_step_pages import (
-    SignInView,
-    confirmed_device,
-    sign_in_code_page,
-    two_step_page,
-)
+from patron.core.two_step_pages import SignInView, sign_in_code_page, two_step_page
 
 # The pages a user can reach while their two-step sign-in is not in order.
 OPEN_VIEWS = {two_step_page, sign_in_code_page}
@@ -43,7 +39,7 @@ class TwoStepMiddleware:
         user = request.user
         if not user.is_authenticated or user.is_verified() or _is_open(view):
             return None
-        if confirmed_device(user) is not None:
+        if user_has_device(user):
             logout(request)
             return redirect_to_login(request.get_full_path())
         if Crm(user).two_step_required():

@@ -19,6 +19,7 @@ from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django_otp import login as mark_session_verified
+from django_otp import user_has_device
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from patron.core.crm import Crm
@@ -27,6 +28,7 @@ from patron.core.crm import Crm
 PASSWORD_STEP_KEY = "patron_two_step_password_passed"
 
 WRONG_CODE = "That code is not right. Enter the current code from your authenticator app."
+TOO_MANY_WRONG_CODES = "Too many wrong codes. Wait a minute, then enter the current code."
 
 
 class CodeForm(forms.Form):
@@ -38,7 +40,7 @@ class CodeForm(forms.Form):
 
 
 def confirmed_device(user: User) -> TOTPDevice | None:
-    return TOTPDevice.objects.filter(user=user, confirmed=True).first()
+    return TOTPDevice.objects.devices_for_user(user, confirmed=True).first()
 
 
 class SignInView(LoginView):
@@ -46,7 +48,7 @@ class SignInView(LoginView):
 
     def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         user = form.get_user()
-        if confirmed_device(user) is None:
+        if not user_has_device(user):
             return super().form_valid(form)
         self.request.session[PASSWORD_STEP_KEY] = {
             "user_id": user.pk,
@@ -58,25 +60,33 @@ class SignInView(LoginView):
 
 def sign_in_code_page(request: HttpRequest) -> HttpResponse:
     """The code step. Without a passed password step, it sends the user back to sign in."""
-    passed = request.session.get(PASSWORD_STEP_KEY)
-    user = passed and User.objects.filter(pk=passed["user_id"], is_active=True).first()
-    device = user and confirmed_device(user)
+    passed = request.session.pop(PASSWORD_STEP_KEY, None)
+    device = _password_step_device(passed)
     if device is None:
-        request.session.pop(PASSWORD_STEP_KEY, None)
         return redirect("login")
     form = CodeForm(request.POST or None)
     if not _code_is_right(form, device):
+        request.session[PASSWORD_STEP_KEY] = passed
         return render(request, "registration/sign_in_code.html", {"form": form})
-    del request.session[PASSWORD_STEP_KEY]
-    login(request, user, backend=passed["backend"])
+    login(request, device.user, backend=passed["backend"])
     mark_session_verified(request, device)
     return redirect(passed["next"])
+
+
+def _password_step_device(passed: dict[str, object] | None) -> TOTPDevice | None:
+    """Return the device of the active user who passed the password step, if there is one."""
+    if passed is None:
+        return None
+    user = User.objects.filter(pk=passed["user_id"], is_active=True).first()
+    if user is None:
+        return None
+    return confirmed_device(user)
 
 
 @login_required
 def two_step_page(request: HttpRequest) -> HttpResponse:
     """Show whether two-step sign-in is on. If it is off, let the user turn it on."""
-    if confirmed_device(request.user) is not None:
+    if user_has_device(request.user):
         return render(request, "registration/two_step.html", {"is_on": True})
     device = _unconfirmed_device(request.user)
     form = CodeForm(request.POST or None)
@@ -96,15 +106,19 @@ def two_step_page(request: HttpRequest) -> HttpResponse:
 
 def _unconfirmed_device(user: User) -> TOTPDevice:
     """Return the device the user is setting up, with a new key if they have none yet."""
-    device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
+    device = TOTPDevice.objects.devices_for_user(user, confirmed=False).first()
     if device is not None:
         return device
     return TOTPDevice.objects.create(user=user, name="Authenticator app", confirmed=False)
 
 
 def _code_is_right(form: CodeForm, device: TOTPDevice) -> bool:
-    """Check a submitted code. A wrong one adds an error to the form."""
+    """Check a submitted code. A wrong one, or one sent too soon after wrong ones, adds an error."""
     if not form.is_valid():
+        return False
+    allowed, _ = device.verify_is_allowed()
+    if not allowed:
+        form.add_error("code", TOO_MANY_WRONG_CODES)
         return False
     if device.verify_token(form.cleaned_data["code"]):
         return True

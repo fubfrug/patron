@@ -11,9 +11,11 @@ import hashlib
 import secrets
 from datetime import timedelta
 
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from patron.core.audit_actor import audited_transaction, user_actor
@@ -48,30 +50,32 @@ def send_invitation_email(email: str, link: str) -> None:
 
 def open_invitation(token: str) -> Invitation:
     """Return the open invitation for a link's token, or raise `InvitationNotFoundError`."""
-    oldest_open = timezone.now() - INVITATION_LIFETIME
-    invitation = Invitation.objects.filter(
-        token_hash=hash_token(token), accepted_at__isnull=True, invited_at__gt=oldest_open
-    ).first()
-    if invitation is None:
-        raise InvitationNotFoundError
-    return invitation
+    return _first_open_invitation(Invitation.objects.all(), token)
 
 
 def accept_invitation(token: str, password: str) -> User:
     """Create the invitee's local account and close the invitation, in one transaction.
 
-    The audit row for the closed invitation names the new user as its actor.
+    The invitation row stays locked until the transaction ends, so two tabs can't both use
+    one link. The audit row for the closed invitation names the new user as its actor.
     """
+    password_hash = make_password(password)
     with transaction.atomic():
-        invitation = open_invitation(token)
-        # Lock the row and check again, so two tabs can't both use one link.
-        invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
-        if invitation.accepted_at is not None:
-            raise InvitationNotFoundError
-        user = User.objects.create_user(
-            username=invitation.email, email=invitation.email, password=password
+        invitation = _first_open_invitation(Invitation.objects.select_for_update(), token)
+        user = User.objects.create(
+            username=invitation.email, email=invitation.email, password=password_hash
         )
         with audited_transaction(user_actor(user)):
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["accepted_at"])
     return user
+
+
+def _first_open_invitation(invitations: QuerySet[Invitation], token: str) -> Invitation:
+    oldest_open = timezone.now() - INVITATION_LIFETIME
+    invitation = invitations.filter(
+        token_hash=hash_token(token), accepted_at__isnull=True, invited_at__gt=oldest_open
+    ).first()
+    if invitation is None:
+        raise InvitationNotFoundError
+    return invitation

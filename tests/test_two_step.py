@@ -140,7 +140,8 @@ def test_an_admin_requires_two_step_sign_in_for_a_role(client: Client, admin_use
     created = client.post("/access/roles/new/", form)
     role_page = client.get(created.url)
 
-    assert Crm(admin_user).get_role(int(created.url.split("/")[-2])).requires_two_step
+    [role] = [role for role in Crm(admin_user).list_roles() if role.name == "Comptroller"]
+    assert role.requires_two_step
     assert "requires two-step sign-in" in role_page.text
 
 

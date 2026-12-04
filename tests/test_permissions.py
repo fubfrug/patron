@@ -94,7 +94,7 @@ def test_removing_a_permission_from_a_role_takes_it_from_every_member(
     editor = admin_crm.create_role("Editor", [READ, WRITE])
     admin_crm.create_group("Editors", role_ids=[editor.id], member_ids=[member.id])
 
-    admin_crm.update_role(editor.id, name="Editor", permissions=[READ])
+    admin_crm.update_role(editor.id, name="Editor", permissions=[READ], requires_two_step=False)
 
     assert Crm(member).permissions() == {READ}
 
@@ -111,7 +111,7 @@ def test_a_preset_role_cannot_be_edited(admin_crm: Crm) -> None:
     staff = _role_named(admin_crm, "Staff")
 
     with pytest.raises(ValidationError, match="Preset Roles are read-only"):
-        admin_crm.update_role(staff.id, name="Staff", permissions=[READ])
+        admin_crm.update_role(staff.id, name="Staff", permissions=[READ], requires_two_step=False)
 
     assert set(_role_named(admin_crm, "Staff").permissions) == {READ, WRITE}
 
@@ -120,7 +120,7 @@ def test_an_admin_clones_a_preset_and_edits_the_clone(admin_crm: Crm, member: Us
     staff = _role_named(admin_crm, "Staff")
 
     clone = admin_crm.clone_role(staff.id, name="Front desk")
-    admin_crm.update_role(clone.id, name="Front desk", permissions=[READ])
+    admin_crm.update_role(clone.id, name="Front desk", permissions=[READ], requires_two_step=False)
     admin_crm.create_group("Front desk", role_ids=[clone.id], member_ids=[member.id])
 
     assert clone.is_preset is False
@@ -196,7 +196,9 @@ def test_without_access_manage_a_user_cannot_change_existing_roles_or_groups(
     staff_group = next(group for group in admin_crm.list_groups() if group.name == "Staff")
 
     with pytest.raises(PermissionDeniedError, match=MANAGE):
-        crm.update_role(editable.id, name="Editable", permissions=[READ, MANAGE])
+        crm.update_role(
+            editable.id, name="Editable", permissions=[READ, MANAGE], requires_two_step=False
+        )
     with pytest.raises(PermissionDeniedError, match=MANAGE):
         crm.update_group(
             staff_group.id, name="Staff", role_ids=[admin.id], member_ids=[staff_user.id]
