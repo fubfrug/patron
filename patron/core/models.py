@@ -411,12 +411,14 @@ class ExternalAccount(models.Model):
 
     `admitted_by_invitation` records why the account exists. An account admitted only through
     a mapped directory group can't sign in once no mapped group names it any more.
+    `requires_two_step` holds the directory's rule that the account must use two-step sign-in.
     """
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     issuer = models.CharField(max_length=500)
     subject = models.CharField(max_length=255)
     admitted_by_invitation = models.BooleanField()
+    requires_two_step = models.BooleanField(default=False)
 
     class Meta:
         db_table = "external_accounts"
