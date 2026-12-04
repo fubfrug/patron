@@ -32,6 +32,18 @@ _Avoid_: Default role, built-in role
 A set of users that holds one or more Roles. Users get Permissions only through Groups.
 _Avoid_: Team, department
 
+**Local account**:
+A user account whose password Patron itself checks, as opposed to one that signs in through OIDC or LDAP.
+_Avoid_: Native account, password account
+
+**Invitation**:
+An Admin's offer to one email address to create a Local account, sent as a single-use link that expires.
+_Avoid_: Invite code, sign-up link
+
+**Two-step sign-in**:
+Signing in with a password and then a code from an authenticator app (TOTP). An Admin can require it for a Role.
+_Avoid_: 2FA, MFA, OTP (except in code that names the TOTP standard or the `django-otp` library)
+
 ### Plugins
 
 **Feature plugin**:
