@@ -12,15 +12,15 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from patron.core.permissions import CORE_PLUGIN, NAME_PART, PERMISSION_NAME
 from patron.core.permissions import PERMISSIONS as CORE_PERMISSIONS
 
 MANIFEST_FILE = "plugin.toml"
 PLUGIN_KINDS = ("feature", "integration")
 
 # A plugin name is also its Permissions' prefix and its entry point name.
-PLUGIN_NAME = re.compile(r"[a-z][a-z0-9_]*")
-PERMISSION_NAME = re.compile(r"(?P<plugin>[a-z][a-z0-9_]*):[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
-RESERVED_NAMES = frozenset({"core"})
+PLUGIN_NAME = re.compile(NAME_PART)
+RESERVED_NAMES = frozenset({CORE_PLUGIN})
 
 KNOWN_KEYS = frozenset(
     {

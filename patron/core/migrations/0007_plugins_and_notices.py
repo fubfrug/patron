@@ -1,8 +1,8 @@
 """Installed plugins, Admin notices, and the links that let preset upgrades raise notices.
 
 Both new tables get the audit triggers of ADR 0007, like every core table. A Role's
-Permissions lose their field validator: `Crm` checks them against a catalogue that now
-includes the Permissions of installed plugins.
+Permissions lose their field validator: `Role.clean()` checks them against a catalogue that
+now includes the Permissions of installed plugins.
 """
 
 from __future__ import annotations

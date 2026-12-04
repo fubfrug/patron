@@ -23,16 +23,11 @@ from patron.core.permissions import (
     CONTACT_WRITE,
     PLUGIN_MANAGE,
     PermissionDeniedError,
-    refuse_unknown_permissions,
+    permission_prefix,
 )
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_lifecycle import PluginStatus
-from patron.core.plugin_registry import (
-    accepted_plugin,
-    granting_prefixes,
-    permission_catalogue,
-    permission_prefix,
-)
+from patron.core.plugin_registry import find_plugin, granting_prefixes, permission_catalogue
 
 # The Contact fields staff may set, in the order the pages show them. A new column stays
 # out of reach of staff until it is added here.
@@ -136,7 +131,7 @@ class Crm:
 
     def create_role(self, name: str, permissions: Collection[str]) -> Role:
         self.require(ACCESS_MANAGE)
-        return self._save_new_role(Role(name=name, permissions=sorted(set(permissions))))
+        return self._save_new_role(Role(name=name, permissions=list(permissions)))
 
     def clone_role(self, role_id: int, name: str) -> Role:
         """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
@@ -153,13 +148,13 @@ class Crm:
             if role.is_preset:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
-            role.permissions = sorted(set(permissions))
-            _validate_role(role)
+            role.permissions = list(permissions)
+            role.full_clean()
             role.save()
         return role
 
     def _save_new_role(self, role: Role) -> Role:
-        _validate_role(role)
+        role.full_clean()
         with audited_transaction(self._audit_actor):
             role.save()
         return role
@@ -214,12 +209,13 @@ class Crm:
 
     def get_plugin(self, name: str) -> PluginStatus:
         self.require(PLUGIN_MANAGE)
-        status = next((s for s in plugin_lifecycle.plugin_statuses() if s.name == name), None)
+        statuses = plugin_lifecycle.plugin_statuses()
+        status = next((status for status in statuses if status.name == name), None)
         if status is None:
             raise NotFoundError(name)
         return status
 
-    def install_plugin(self, name: str, *, accept_full_access: bool = False) -> None:
+    def install_plugin(self, name: str, *, accept_full_access: bool = False) -> PluginStatus:
         """Install a plugin and create its preset Roles.
 
         A third-party Feature plugin can read and change all data, so it installs only when
@@ -229,26 +225,29 @@ class Crm:
         plugin = _runnable_plugin(name)
         with audited_transaction(self._audit_actor):
             plugin_lifecycle.install(plugin, accept_full_access=accept_full_access)
+        return self.get_plugin(name)
 
-    def enable_plugin(self, name: str) -> None:
+    def enable_plugin(self, name: str) -> PluginStatus:
         self.require(PLUGIN_MANAGE)
         plugin = _runnable_plugin(name)
         with audited_transaction(self._audit_actor):
             plugin_lifecycle.enable(plugin)
+        return self.get_plugin(name)
 
-    def disable_plugin(self, name: str) -> None:
+    def disable_plugin(self, name: str) -> PluginStatus:
         """Stop a plugin's Permissions granting anything. Its data and Roles stay."""
         self.require(PLUGIN_MANAGE)
         plugin = _runnable_plugin(name)
         with audited_transaction(self._audit_actor):
             plugin_lifecycle.disable(plugin)
+        return self.get_plugin(name)
 
     def export_plugin_data(self, name: str) -> str:
         """Return every row of the plugin's own tables, as JSON."""
         self.require(PLUGIN_MANAGE)
         return plugin_lifecycle.export_data(_runnable_plugin(name))
 
-    def remove_plugin(self, name: str, *, accept_data_loss: bool = False) -> None:
+    def remove_plugin(self, name: str, *, accept_data_loss: bool = False) -> PluginStatus:
         """Delete a plugin's data, preset Roles, and Permissions, then uninstall it.
 
         It removes nothing unless the Admin accepts the retention warning.
@@ -257,17 +256,17 @@ class Crm:
         plugin = _runnable_plugin(name)
         with audited_transaction(self._audit_actor):
             plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
+        return self.get_plugin(name)
 
 
 def _runnable_plugin(name: str) -> DiscoveredPlugin:
     """Find a plugin that discovery accepted. A refused plugin's refusal becomes the error."""
-    plugin = accepted_plugin(name)
-    if plugin is not None:
-        return plugin
-    refused = next((p for p in plugin_lifecycle.discovered_plugins() if p.name == name), None)
-    if refused is None:
+    plugin = find_plugin(name)
+    if plugin is None:
         raise NotFoundError(name)
-    raise ValidationError(refused.refusal)
+    if not plugin.accepted:
+        raise ValidationError(plugin.refusal)
+    return plugin
 
 
 def _find[Record: Contact | Role | Group | Notice](
@@ -277,11 +276,6 @@ def _find[Record: Contact | Role | Group | Notice](
         return records.get(pk=record_id)
     except records.model.DoesNotExist as error:
         raise not_found(record_id) from error
-
-
-def _validate_role(role: Role) -> None:
-    role.full_clean()
-    refuse_unknown_permissions(role.permissions, permission_catalogue())
 
 
 def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:

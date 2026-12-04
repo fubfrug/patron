@@ -10,6 +10,8 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
+from patron.core.permissions import refuse_unknown_permissions
+
 
 class Contact(models.Model):
     """A person or organization the organization keeps a record of."""
@@ -70,11 +72,7 @@ class AuditEntry(models.Model):
 
 
 class Role(models.Model):
-    """A named set of Permissions. A preset Role is a read-only template that Admins clone.
-
-    `Crm` checks that every Permission is in the catalogue before it saves a Role. The
-    catalogue depends on which plugins are installed, so a field validator can't hold it.
-    """
+    """A named set of Permissions. A preset Role is a read-only template that Admins clone."""
 
     name = models.CharField(max_length=100, unique=True)
     permissions = ArrayField(models.CharField(max_length=100), default=list, blank=True)
@@ -89,6 +87,18 @@ class Role(models.Model):
 
     class Meta:
         db_table = "roles"
+
+    def clean(self) -> None:
+        """Store the Permissions sorted and once each, and refuse one not in the catalogue.
+
+        The catalogue includes installed plugins' Permissions, so it is read from the database
+        here, when the Role is cleaned.
+        """
+        # A top-level import would be circular: the registry reads `InstalledPlugin`.
+        from patron.core.plugin_registry import permission_catalogue
+
+        self.permissions = sorted(set(self.permissions))
+        refuse_unknown_permissions(self.permissions, permission_catalogue())
 
     def __str__(self) -> str:
         return self.name

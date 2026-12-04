@@ -9,11 +9,9 @@ from __future__ import annotations
 from django.conf import settings
 
 from patron.core.models import InstalledPlugin
-from patron.core.permissions import PERMISSIONS
+from patron.core.permissions import CORE_PLUGIN, PERMISSIONS
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import PluginManifest
-
-CORE_PREFIX = "core"
 
 
 def discovered_plugins() -> tuple[DiscoveredPlugin, ...]:
@@ -21,11 +19,14 @@ def discovered_plugins() -> tuple[DiscoveredPlugin, ...]:
     return settings.PATRON_PLUGINS
 
 
+def find_plugin(name: str) -> DiscoveredPlugin | None:
+    """Return the discovered plugin with this name, accepted or refused."""
+    return next((plugin for plugin in discovered_plugins() if plugin.name == name), None)
+
+
 def accepted_plugin(name: str) -> DiscoveredPlugin | None:
-    return next(
-        (plugin for plugin in discovered_plugins() if plugin.accepted and plugin.name == name),
-        None,
-    )
+    plugin = find_plugin(name)
+    return plugin if plugin is not None and plugin.accepted else None
 
 
 def installed_manifests(*, enabled_only: bool = False) -> list[PluginManifest]:
@@ -55,9 +56,4 @@ def permission_catalogue() -> dict[str, str]:
 def granting_prefixes() -> frozenset[str]:
     """The Permission prefixes that grant anything: the core's and each enabled plugin's."""
     enabled = {manifest.name for manifest in installed_manifests(enabled_only=True)}
-    return frozenset({CORE_PREFIX, *enabled})
-
-
-def permission_prefix(permission: str) -> str:
-    """The plugin part of a `plugin:resource.action` Permission name."""
-    return permission.partition(":")[0]
+    return frozenset({CORE_PLUGIN, *enabled})

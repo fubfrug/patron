@@ -15,9 +15,10 @@ from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 
 from patron.core.models import InstalledPlugin, Notice, Role
+from patron.core.permissions import permission_prefix
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import PluginManifest
-from patron.core.plugin_registry import accepted_plugin, discovered_plugins, permission_prefix
+from patron.core.plugin_registry import accepted_plugin, discovered_plugins
 
 NOT_INSTALLED = "not installed"
 ENABLED = "enabled"
@@ -36,11 +37,7 @@ class PluginStatus:
     refusal: str
     first_party: bool
     retention_notice: str
-
-    @property
-    def needs_full_access_warning(self) -> bool:
-        """A third-party Feature plugin runs in-process, so it can read and change all data."""
-        return self.kind == "feature" and not self.first_party
+    needs_full_access_warning: bool
 
 
 def full_access_warning(name: str) -> str:
@@ -52,14 +49,14 @@ def full_access_warning(name: str) -> str:
 
 
 def removal_warning(status: PluginStatus) -> str:
-    notice = f" The plugin's retention notice: {status.retention_notice}" * bool(
-        status.retention_notice
-    )
-    return (
+    warning = (
         f"Warning: removing {status.name} deletes all of its data, and you cannot undo it."
         " Retention law may require you to keep some of these records. Download an export"
-        f" first.{notice}"
+        " first."
     )
+    if status.retention_notice:
+        warning += f" The plugin's retention notice: {status.retention_notice}"
+    return warning
 
 
 def plugin_statuses() -> list[PluginStatus]:
@@ -74,8 +71,7 @@ def plugin_statuses() -> list[PluginStatus]:
 def install(plugin: DiscoveredPlugin, *, accept_full_access: bool) -> None:
     if InstalledPlugin.objects.filter(name=plugin.name).exists():
         raise ValidationError(f"The plugin {plugin.name} is already installed.")
-    status = _status(plugin, None)
-    if status.needs_full_access_warning and not accept_full_access:
+    if plugin.needs_full_access_warning and not accept_full_access:
         raise ValidationError(full_access_warning(plugin.name))
     _refuse_missing_requirements(plugin.manifest)
     InstalledPlugin.objects.create(name=plugin.name)
@@ -98,7 +94,7 @@ def disable(plugin: DiscoveredPlugin) -> None:
 
 def export_data(plugin: DiscoveredPlugin) -> str:
     """Return every row of the plugin's own tables as Django's JSON serialization."""
-    _installed_row(plugin.name)
+    _installed_row(plugin.name, lock=False)
     app_config = _app_config(plugin)
     if app_config is None:
         return "[]"
@@ -130,28 +126,29 @@ def sync_preset_roles(manifest: PluginManifest) -> None:
         if preset is None:
             _create_preset(manifest.name, role_name, permissions)
             continue
+        if set(permissions) == set(preset.permissions):
+            continue
         added = set(permissions) - set(preset.permissions)
-        preset.permissions = sorted(set(permissions))
+        preset.permissions = list(permissions)
+        preset.full_clean()
         preset.save()
-        _raise_clone_notices(manifest.name, preset, added)
+        _raise_clone_notices(preset, added)
 
 
 def _create_preset(plugin_name: str, role_name: str, permissions: tuple[str, ...]) -> None:
-    preset = Role(
-        name=role_name, permissions=sorted(set(permissions)), is_preset=True, plugin=plugin_name
-    )
+    preset = Role(name=role_name, permissions=list(permissions), is_preset=True, plugin=plugin_name)
     preset.full_clean()
     preset.save()
 
 
-def _raise_clone_notices(plugin_name: str, preset: Role, added: set[str]) -> None:
+def _raise_clone_notices(preset: Role, added: set[str]) -> None:
     for clone in preset.clones.all():
         missing = sorted(added - set(clone.permissions))
         if not missing:
             continue
         Notice.objects.create(
             message=(
-                f"An upgrade of the plugin {plugin_name} added {', '.join(missing)} to the"
+                f"An upgrade of the plugin {preset.plugin} added {', '.join(missing)} to the"
                 f" preset Role {preset.name}. Your clone {clone.name} does not have it."
                 " Review the clone and decide whether it needs it too."
             )
@@ -167,11 +164,12 @@ def _status(plugin: DiscoveredPlugin, row: InstalledPlugin | None) -> PluginStat
         refusal=plugin.refusal,
         first_party=plugin.first_party,
         retention_notice=manifest.retention_notice if manifest else "",
+        needs_full_access_warning=plugin.needs_full_access_warning,
     )
 
 
 def _missing_status(row: InstalledPlugin) -> PluginStatus:
-    return PluginStatus(row.name, "", _state(row), MISSING_PACKAGE, False, "")
+    return PluginStatus(row.name, "", _state(row), MISSING_PACKAGE, False, "", False)
 
 
 def _state(row: InstalledPlugin | None) -> str:
@@ -180,8 +178,13 @@ def _state(row: InstalledPlugin | None) -> str:
     return ENABLED if row.enabled else DISABLED
 
 
-def _installed_row(name: str) -> InstalledPlugin:
-    row = InstalledPlugin.objects.select_for_update().filter(name=name).first()
+def _installed_row(name: str, *, lock: bool = True) -> InstalledPlugin:
+    """Return the plugin's row, locked for a write unless `lock` is False.
+
+    A read such as an export runs outside a transaction, where a lock is an error.
+    """
+    rows = InstalledPlugin.objects.select_for_update() if lock else InstalledPlugin.objects.all()
+    row = rows.filter(name=name).first()
     if row is None:
         raise ValidationError(f"The plugin {name} is not installed.")
     return row

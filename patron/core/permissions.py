@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection
 
 from django.core.exceptions import PermissionDenied, ValidationError
+
+# Permission names follow `plugin:resource.action` (ADR 0005). A plugin name follows NAME_PART.
+NAME_PART = r"[a-z][a-z0-9_]*"
+PERMISSION_NAME = re.compile(rf"(?P<plugin>{NAME_PART}):{NAME_PART}\.{NAME_PART}")
+
+# The plugin part of every core Permission. No plugin may take this name.
+CORE_PLUGIN = "core"
 
 CONTACT_READ = "core:contact.read"
 CONTACT_WRITE = "core:contact.write"
@@ -18,6 +26,11 @@ PERMISSIONS = {
     ACCESS_MANAGE: "Manage Roles, Groups, and Group membership",
     PLUGIN_MANAGE: "Install, disable, and remove plugins, and export their data",
 }
+
+
+def permission_prefix(permission: str) -> str:
+    """The plugin part of a `plugin:resource.action` Permission name."""
+    return permission.partition(":")[0]
 
 
 class PermissionDeniedError(PermissionDenied):
@@ -35,8 +48,8 @@ def refuse_unknown_permissions(
 ) -> None:
     """Validate a Role's Permissions: each one must be in the catalogue.
 
-    The catalogue defaults to the core's Permissions. `Crm` passes the full catalogue, which
-    adds the Permissions of installed plugins. Migration 0004 names this function, so it stays.
+    The catalogue defaults to the core's Permissions. `Role.clean()` passes the full catalogue,
+    which adds the Permissions of installed plugins. Migration 0004 names this function.
     """
     unknown = sorted(set(names) - set(catalogue))
     if unknown:

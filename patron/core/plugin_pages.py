@@ -7,16 +7,14 @@ the Admin ticks the box that accepts the warning.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from django import forms
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from patron.core.crm import Crm
+from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.plugin_lifecycle import (
     NOT_INSTALLED,
     PluginStatus,
@@ -52,7 +50,7 @@ def plugin_page(request: HttpRequest, name: str) -> HttpResponse:
 def install_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
     crm = Crm(request.user)
     form = InstallForm(request.POST)
-    if _act_or_add_errors(form, lambda data: crm.install_plugin(name, **data)):
+    if save_or_add_errors(form, lambda data: crm.install_plugin(name, **data)):
         return redirect("plugin", name=name)
     return _render_plugin(request, crm, name, form, RemoveForm())
 
@@ -62,7 +60,7 @@ def install_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
 def remove_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
     crm = Crm(request.user)
     form = RemoveForm(request.POST)
-    if _act_or_add_errors(form, lambda data: crm.remove_plugin(name, **data)):
+    if save_or_add_errors(form, lambda data: crm.remove_plugin(name, **data)):
         return redirect("plugin", name=name)
     return _render_plugin(request, crm, name, InstallForm(), form)
 
@@ -87,18 +85,6 @@ def export_plugin_page(request: HttpRequest, name: str) -> HttpResponse:
     response = HttpResponse(exported, content_type="application/json")
     response["Content-Disposition"] = f'attachment; filename="{name}-export.json"'
     return response
-
-
-def _act_or_add_errors(form: forms.Form, act: Callable[[dict[str, object]], None]) -> bool:
-    """Run the action with the form's data. Show a refusal from `Crm` on the form."""
-    if not form.is_valid():
-        return False
-    try:
-        act(form.cleaned_data)
-    except ValidationError as error:
-        form.add_error(None, error)
-        return False
-    return True
 
 
 def _render_plugin(

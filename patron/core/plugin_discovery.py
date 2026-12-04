@@ -55,6 +55,11 @@ class DiscoveredPlugin:
     def accepted(self) -> bool:
         return self.manifest is not None and not self.refusal
 
+    @property
+    def needs_full_access_warning(self) -> bool:
+        """A third-party Feature plugin runs in-process, so it can read and change all data."""
+        return self.accepted and self.manifest.kind == "feature" and not self.first_party
+
 
 def discover_plugins(
     plugin_entry_points: Iterable[EntryPoint] | None = None,
@@ -70,11 +75,13 @@ def discover_plugins(
     if plugin_entry_points is None:
         plugin_entry_points = entry_points(group=ENTRY_POINT_GROUP)
     plugins: list[DiscoveredPlugin] = []
+    taken: set[str] = set()
     for entry_point in plugin_entry_points:
-        taken = {plugin.name for plugin in plugins if plugin.accepted}
         plugin = _check(entry_point, contract_version, taken)
         if plugin.refusal:
             logger.error(f"The plugin {plugin.name} will not start. {plugin.refusal}")
+        else:
+            taken.add(plugin.name)
         plugins.append(plugin)
     return tuple(plugins)
 
@@ -86,15 +93,11 @@ def feature_plugin_apps(plugins: Iterable[DiscoveredPlugin]) -> list[str]:
     ]
 
 
-def supported_contract_versions(contract_version: int) -> frozenset[int]:
-    return frozenset({contract_version - 1, contract_version})
-
-
 def contract_refusal(
     manifest: PluginManifest, contract_version: int = PLUGIN_CONTRACT_VERSION
 ) -> str:
     """Explain why the core can't run a plugin built for these contract versions, or return ""."""
-    if not supported_contract_versions(contract_version) & set(manifest.contract_versions):
+    if not {contract_version - 1, contract_version} & set(manifest.contract_versions):
         versions = ", ".join(str(version) for version in manifest.contract_versions)
         return (
             f"It supports Plugin contract versions {versions}, but this Patron runs version"
