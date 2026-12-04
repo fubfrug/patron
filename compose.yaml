@@ -29,6 +29,8 @@ services:
       PATRON_DB_HOST: db
       PATRON_DB_PORT: "5432"
       PATRON_DB_PASSWORD: ${PATRON_DB_PASSWORD:-patron}
+      # Development prints invitation emails to the app's log instead of sending them.
+      PATRON_EMAIL_BACKEND: ${PATRON_EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
     ports:
       - "127.0.0.1:${PATRON_APP_PORT:-8000}:8000"
     healthcheck:

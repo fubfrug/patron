@@ -2,6 +2,7 @@
 {% block title %}{{ role.name }} · Patron{% endblock %}
 {% block content %}
   <h1>{{ role.name }}</h1>
+  {% if role.requires_two_step %}<p>This Role requires two-step sign-in.</p>{% endif %}
   {% if role.is_preset %}
     <p>This preset Role is read-only. Clone it to make a Role you can change.</p>
     {{ form.non_field_errors }}

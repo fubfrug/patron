@@ -175,6 +175,10 @@ class Role(models.Model):
         validators=[refuse_unknown_permissions],
     )
     is_preset = models.BooleanField(default=False)
+    requires_two_step = models.BooleanField(
+        default=False,
+        help_text="Users who hold this Role must set up two-step sign-in before they continue.",
+    )
 
     class Meta:
         db_table = "roles"
@@ -198,3 +202,22 @@ class Group(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Invitation(models.Model):
+    """An Admin's invitation for one email address to create a local account.
+
+    The table keeps only a SHA-256 hash of the link's token, so a copy of the database can't
+    be used to accept an invitation. Inviting the same address again replaces the token.
+    """
+
+    email = models.EmailField(unique=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    invited_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "invitations"
+
+    def __str__(self) -> str:
+        return self.email
