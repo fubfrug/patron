@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 
-from patron.core import plugin_lifecycle
+from patron.core import contact_merge, plugin_lifecycle
 from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_record import (
@@ -135,7 +135,9 @@ class Crm(AccessAdministration):
         return self._record(contact)
 
     def get_contact(self, contact_id: int) -> ContactRecord:
+        """Return a Contact. The id of a Contact absorbed in a merge returns the kept Contact."""
         self.require(CONTACT_READ)
+        contact_id = contact_merge.kept_contact_id(contact_id) or contact_id
         return self._record(find_record(Contact.objects.all(), contact_id, ContactNotFoundError))
 
     def writable_contact_fields(self) -> tuple[str, ...]:
@@ -275,6 +277,21 @@ class Crm(AccessAdministration):
         )
         links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
         return sorted(links, key=lambda link: (link.label, link.contact.heading))
+
+    def merge_contacts(self, kept_id: int, absorbed_id: int) -> ContactRecord:
+        """Merge a duplicate: the kept Contact takes every record of the absorbed Contact.
+
+        The absorbed Contact is deleted, and its id then leads to the kept Contact. Every step
+        happens in one transaction, so a plugin handler's failure, `MergeFailedError`,
+        changes nothing. Returns the kept Contact.
+        """
+        self.require(CONTACT_WRITE)
+        if kept_id == absorbed_id:
+            raise ValidationError("Choose two different Contacts to merge.")
+        with audited_transaction(self._audit_actor):
+            _lock_contacts(kept_id, absorbed_id)
+            contact_merge.move_records(kept_id, absorbed_id)
+        return self._record(Contact.objects.get(pk=kept_id))
 
     def list_plugins(self) -> list[PluginStatus]:
         self.require(PLUGIN_MANAGE)

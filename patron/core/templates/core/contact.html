@@ -15,7 +15,7 @@
       <dd>{{ contact.fields.street_address|linebreaksbr }}<br>{{ contact.fields.city }} {{ contact.fields.state }} {{ contact.fields.postal_code }}</dd>
     {% endif %}
   </dl>
-  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'search' %}">Find a Contact</a></p>
+  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'merge_contacts' contact.id %}">Merge a duplicate</a> · <a href="{% url 'search' %}">Find a Contact</a></p>
   <h2>Notes</h2>
   <form method="post" action="{% url 'add_note' contact.id %}">
     {% csrf_token %}

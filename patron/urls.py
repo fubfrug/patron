@@ -26,6 +26,7 @@ from patron.core.contact_pages import (
     search_page,
 )
 from patron.core.invitation_pages import accept_invitation_page
+from patron.core.merge_pages import merge_contacts_page
 from patron.core.plugin_pages import (
     disable_plugin_page,
     enable_plugin_page,
@@ -63,6 +64,7 @@ urlpatterns = [
         name="remove_relationship",
     ),
     path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
+    path("contacts/<int:contact_id>/merge/", merge_contacts_page, name="merge_contacts"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),

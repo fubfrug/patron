@@ -200,7 +200,7 @@ def test_an_export_holds_the_plugins_data(admin_crm: Crm, member: User) -> None:
     exported = json.loads(admin_crm.export_plugin_data("widgets"))
 
     assert [(row["model"], row["fields"]) for row in exported] == [
-        ("widgets.widget", {"name": "Sprocket"})
+        ("widgets.widget", {"name": "Sprocket", "contact": None})
     ]
 
 

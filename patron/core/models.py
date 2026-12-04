@@ -107,6 +107,21 @@ class Relationship(models.Model):
         ]
 
 
+class ContactMerge(models.Model):
+    """The tombstone a merge leaves: the absorbed Contact's id now leads to the kept Contact.
+
+    `absorbed_contact_id` is a plain number, because the absorbed Contact no longer exists.
+    When a kept Contact is later absorbed in turn, its tombstones move to the new kept
+    Contact, so every lookup takes one step.
+    """
+
+    absorbed_contact_id = models.BigIntegerField(unique=True)
+    kept_contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "contact_merges"
+
+
 class Note(models.Model):
     """A dated note about a Contact, kept with its author.
 

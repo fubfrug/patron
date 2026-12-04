@@ -69,7 +69,12 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
-    return _render_contact(request, Crm(request.user), contact_id)
+    """Show the Contact. The id of a Contact absorbed in a merge leads to the kept Contact."""
+    crm = Crm(request.user)
+    kept_id = crm.get_contact(contact_id).id
+    if kept_id != contact_id:
+        return redirect("contact", contact_id=kept_id)
+    return _render_contact(request, crm, contact_id)
 
 
 @login_required

@@ -22,6 +22,10 @@ _Avoid_: Connection, link, household (as a record)
 A dated remark about a Contact, kept with the person who wrote it. Adding a note never changes an older one.
 _Avoid_: Comment, memo, activity
 
+**Merge**:
+Folding a duplicate Contact into the Contact staff keep. The kept Contact takes every record of the absorbed Contact, from the core and from every plugin. The absorbed Contact's id then leads to the kept Contact.
+_Avoid_: Combine, dedupe, link
+
 **Sensitive**:
 Said of a field or a note that only people with `core:contact.read_sensitive` may read or write. For anyone else it is left out entirely, not shown blank. Every field that is not Sensitive is Standard.
 _Avoid_: Private, restricted, confidential

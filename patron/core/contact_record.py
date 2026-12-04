@@ -12,11 +12,22 @@ from datetime import datetime
 
 from django.contrib.auth.models import User
 
-from patron.core.models import AuditEntry, Contact, Note, Relationship, SensitiveField, Tag
+from patron.core.models import (
+    AuditEntry,
+    Contact,
+    ContactMerge,
+    Note,
+    Relationship,
+    SensitiveField,
+    Tag,
+)
 
 # Tables whose audit rows hold no Sensitive data, so every reader of the Contact sees them whole.
-# A tag's name and a Relationship's kind and Contact ids are always Standard.
-STANDARD_TABLES = frozenset({Tag._meta.db_table, Relationship._meta.db_table})
+# A tag's name, a Relationship's kind and Contact ids, and a merge's two Contact ids are
+# always Standard.
+STANDARD_TABLES = frozenset(
+    {Tag._meta.db_table, Relationship._meta.db_table, ContactMerge._meta.db_table}
+)
 
 
 @dataclass(frozen=True)
