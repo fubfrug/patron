@@ -73,3 +73,14 @@ def test_a_contact_created_with_only_a_sensitive_custom_value_shows_no_custom_ch
 
     assert "custom_values" not in created.changes
     assert created.changes["name"] == {"old": None, "new": "Maria Ortega"}
+
+
+def test_marking_one_field_sensitive_leaves_the_other_sensitive_fields_alone(
+    admin_crm: Crm,
+) -> None:
+    admin_crm.set_field_sensitive("email", sensitive=True)
+    admin_crm.set_field_sensitive("phone", sensitive=True)
+    admin_crm.set_field_sensitive("email", sensitive=False)
+
+    sensitive = {field.name for field in admin_crm.field_settings() if field.is_sensitive}
+    assert sensitive == {"phone"}

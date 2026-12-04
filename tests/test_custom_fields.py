@@ -41,7 +41,9 @@ def test_staff_cannot_add_a_custom_field(crm: Crm) -> None:
         crm.add_custom_field("precinct", "Precinct")
 
 
-@pytest.mark.parametrize("name", ["phone", "notes", "Precinct", "1st_precinct", "pre cinct", ""])
+@pytest.mark.parametrize(
+    "name", ["phone", "notes", "custom_values", "id", "Precinct", "1st_precinct", "pre cinct", ""]
+)
 def test_a_custom_field_needs_a_new_lowercase_name(admin_crm: Crm, name: str) -> None:
     with pytest.raises(ValidationError):
         admin_crm.add_custom_field(name, "Precinct")

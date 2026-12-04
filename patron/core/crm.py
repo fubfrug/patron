@@ -149,13 +149,20 @@ class Crm:
     def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
         """Mark one Contact field Sensitive, or Standard again, and leave the others as they are."""
         self.require(ACCESS_MANAGE)
-        current = hidden_field_names(can_read_sensitive=False)
-        self.set_sensitive_fields(current | {field_name} if sensitive else current - {field_name})
+        _refuse_non_contact_fields([field_name])
+        with audited_transaction(self._audit_actor):
+            if sensitive:
+                SensitiveField.objects.get_or_create(field_name=field_name)
+            else:
+                SensitiveField.objects.filter(field_name=field_name).delete()
 
     def add_custom_field(self, name: str, label: str) -> CustomField:
         """Add a text field that staff can fill in on every Contact, such as "precinct"."""
         self.require(ACCESS_MANAGE)
-        if name in offered_items():
+        # A Contact column's name is taken too, even one staff never set, such as the
+        # `custom_values` column itself: the history names columns and fields alike.
+        taken = {*offered_items(), *(column.name for column in Contact._meta.get_fields())}
+        if name in taken:
             raise ValidationError({"name": f"Another field or panel is already named {name}."})
         custom_field = CustomField(name=name, label=label)
         custom_field.full_clean()
@@ -176,9 +183,7 @@ class Crm:
     def set_sensitive_fields(self, field_names: Collection[str]) -> frozenset[str]:
         """Make exactly these Contact fields Sensitive, and every other field Standard."""
         self.require(ACCESS_MANAGE)
-        unknown = sorted(set(field_names) - set(contact_field_names()))
-        if unknown:
-            raise ValidationError(f"These are not Contact fields: {', '.join(unknown)}.")
+        _refuse_non_contact_fields(field_names)
         with audited_transaction(self._audit_actor):
             SensitiveField.objects.exclude(field_name__in=field_names).delete()
             for field_name in field_names:
@@ -378,6 +383,12 @@ def _roles_and_users(
     if len(members) < len(set(member_ids)):
         raise ValidationError({"member_ids": "A chosen user does not exist."})
     return roles, members
+
+
+def _refuse_non_contact_fields(field_names: Collection[str]) -> None:
+    unknown = sorted(set(field_names) - set(contact_field_names()))
+    if unknown:
+        raise ValidationError(f"These are not Contact fields: {', '.join(unknown)}.")
 
 
 def _refuse_uneditable_fields(fields: Mapping[str, object]) -> None:
