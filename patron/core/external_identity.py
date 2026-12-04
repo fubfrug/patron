@@ -1,6 +1,6 @@
 """Sign-in through a directory: the external identity record and who it admits.
 
-OIDC (and later LDAP) sits behind an outgoing port that produces one `ExternalIdentity`.
+OIDC and LDAP each sit behind an outgoing port that produces one `ExternalIdentity`.
 `sign_in_external` decides whether that identity may sign in and returns its user. On every
 sign-in, `map_directory_groups` sets the user's membership of each directory-managed Group.
 
@@ -40,6 +40,8 @@ class ExternalIdentity:
     `issuer` and `subject` together name the person for good; an email address can change.
     `directory_groups` holds the names the directory gives the person's groups. `mfa` says
     whether the directory reports that the person passed multi-factor authentication.
+    `requires_two_step` says the account must use Patron's two-step sign-in, as an LDAP
+    account must.
     """
 
     issuer: str
@@ -48,6 +50,7 @@ class ExternalIdentity:
     email_verified: bool
     directory_groups: frozenset[str]
     mfa: bool
+    requires_two_step: bool = False
 
 
 class SignInRefusedError(PermissionDenied):
@@ -68,6 +71,11 @@ def sign_in_external(identity: ExternalIdentity) -> User:
     if not granted and not account.admitted_by_invitation:
         raise SignInRefusedError(NOT_ADMITTED)
     return account.user
+
+
+def directory_requires_two_step(user: User) -> bool:
+    """Return whether the directory the user signs in through requires two-step sign-in."""
+    return ExternalAccount.objects.filter(user=user, requires_two_step=True).exists()
 
 
 def map_directory_groups(user: User, directory_groups: Collection[str]) -> list[Group]:
@@ -114,6 +122,7 @@ def _admit_new_account(identity: ExternalIdentity) -> ExternalAccount:
             issuer=identity.issuer,
             subject=identity.subject,
             admitted_by_invitation=invitation is not None,
+            requires_two_step=identity.requires_two_step,
         )
 
 

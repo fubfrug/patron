@@ -34,6 +34,10 @@ FIRST_STEP_KEY = "patron_two_step_password_passed"
 WRONG_CODE = "That code is not right. Enter the current code from your authenticator app."
 TOO_MANY_WRONG_CODES = "Too many wrong codes. Wait a minute, then enter the current code."
 
+# A directory such as OIDC or LDAP already checked who the person is, so the session needs only
+# a backend that loads the user by id on later requests.
+MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+
 
 class CodeForm(forms.Form):
     code = forms.CharField(
@@ -50,12 +54,15 @@ def confirmed_device(user: User) -> TOTPDevice | None:
 class SignInView(LoginView):
     """The password step. A user with two-step sign-in goes on to the code step.
 
-    When OIDC is set up, the page also offers to sign in with the provider.
+    When OIDC or LDAP is set up, the page also offers to sign in with the provider or directory.
     """
 
     def get_context_data(self, **kwargs: object) -> dict[str, object]:
-        oidc_name = settings.OIDC.name if settings.OIDC else None
-        return {**super().get_context_data(**kwargs), "oidc_name": oidc_name}
+        return {
+            **super().get_context_data(**kwargs),
+            "oidc_name": settings.OIDC.name if settings.OIDC else None,
+            "ldap_name": settings.LDAP.name if settings.LDAP else None,
+        }
 
     def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         user = form.get_user()
@@ -76,6 +83,14 @@ def begin_code_step(request: HttpRequest, user: User, backend: str, next_url: st
         "next": next_url,
     }
     return redirect("sign_in_code")
+
+
+def finish_directory_sign_in(request: HttpRequest, user: User, next_url: str) -> HttpResponse:
+    """Sign in a user a directory vouched for, after the code step if they have two-step on."""
+    if user_has_device(user):
+        return begin_code_step(request, user, MODEL_BACKEND, next_url)
+    login(request, user, backend=MODEL_BACKEND)
+    return redirect(next_url)
 
 
 def sign_in_code_page(request: HttpRequest) -> HttpResponse:

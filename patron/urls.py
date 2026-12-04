@@ -31,6 +31,7 @@ from patron.core.contact_setup_pages import (
     sensitive_fields_page,
 )
 from patron.core.invitation_pages import accept_invitation_page
+from patron.core.ldap_pages import sign_in_page as ldap_sign_in_page
 from patron.core.merge_pages import merge_contacts_page
 from patron.core.oidc_pages import callback_page as oidc_callback_page
 from patron.core.oidc_pages import start_page as oidc_start_page
@@ -52,6 +53,7 @@ urlpatterns = [
     path("accounts/login/", SignInView.as_view(), name="login"),
     path("accounts/login/code/", sign_in_code_page, name="sign_in_code"),
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
+    path("accounts/ldap/", ldap_sign_in_page, name="ldap_sign_in"),
     path("accounts/oidc/start/", oidc_start_page, name="oidc_start"),
     path("accounts/oidc/callback/", oidc_callback_page, name="oidc_callback"),
     path("accounts/two-step/", two_step_page, name="two_step"),

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import psycopg
 
+from patron.core.ldap_settings import ldap_settings
 from patron.core.oidc_settings import provider_settings
 from patron.core.plugin_discovery import (
     discover_plugins,
@@ -127,6 +128,9 @@ DEFAULT_FROM_EMAIL = os.environ.get("PATRON_EMAIL_FROM", "patron@localhost")
 
 # OIDC sign-in, or None when PATRON_OIDC_PROVIDER is not set. A broken setting stops startup.
 OIDC = provider_settings(os.environ)
+
+# LDAP sign-in, or None when PATRON_LDAP_URL is not set. A broken setting stops startup.
+LDAP = ldap_settings(os.environ)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
