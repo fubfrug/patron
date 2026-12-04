@@ -34,6 +34,7 @@ def identity(email: str = "ana@example.org", **changes: object) -> ExternalIdent
         email_verified=True,
         directory_groups=frozenset({STAFF_DN}),
         mfa=False,
+        requires_two_step=True,
     )
     return replace(base, **changes)
 
@@ -83,6 +84,11 @@ def sign_in(client: Client, username: str = "ana", password: str = PASSWORD) -> 
     return client.post("/accounts/ldap/", {"username": username, "password": password})
 
 
+def lands_on(client: Client, response: object) -> str:
+    """Follow the redirects after a response, and return the last redirect's URL."""
+    return client.get(response.url, follow=True).redirect_chain[-1][0]
+
+
 def current_code(device: TOTPDevice) -> str:
     return f"{TOTP(device.bin_key).token():06d}"
 
@@ -110,7 +116,7 @@ def test_an_ldap_account_without_two_step_sign_in_must_set_it_up_before_any_othe
 ) -> None:
     signed_in = sign_in(client)
 
-    assert signed_in.url == "/accounts/two-step/"
+    assert lands_on(client, signed_in) == "/accounts/two-step/"
     assert client.get(page).url == "/accounts/two-step/"
 
 
@@ -146,7 +152,7 @@ def test_an_ldap_account_with_two_step_sign_in_enters_a_code_after_the_password(
 def test_an_oidc_account_is_not_made_to_set_up_two_step_sign_in(
     client: Client, mapped_group: Group
 ) -> None:
-    oidc_identity = identity(issuer="https://idp.example.org")
+    oidc_identity = identity(issuer="https://idp.example.org", requires_two_step=False)
     user = sign_in_external(oidc_identity)
     client.force_login(user)
 
@@ -183,7 +189,7 @@ def test_an_invited_address_signs_in_through_ldap_without_a_mapped_group(
 
     response = sign_in(client)
 
-    assert response.url == "/accounts/two-step/"
+    assert lands_on(client, response) == "/accounts/two-step/"
     assert signed_in_user(client) is not None
     assert admin_crm.list_invitations() == []
 

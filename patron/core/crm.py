@@ -28,7 +28,7 @@ from patron.core.contact_record import (
     visible_history,
 )
 from patron.core.contact_search import contacts_matching
-from patron.core.external_identity import is_ldap_account
+from patron.core.external_identity import directory_requires_two_step
 from patron.core.invitations import (
     new_token,
     normalized_email,
@@ -128,10 +128,11 @@ class Crm:
     def two_step_required(self) -> bool:
         """Return whether the actor must have two-step sign-in.
 
-        An LDAP account always must. Anyone else must when a Role they hold requires it.
+        An account whose directory requires it, such as LDAP, always must. Anyone else must
+        when a Role they hold requires it.
         """
         roles = Role.objects.filter(groups__members=self._actor, requires_two_step=True)
-        return is_ldap_account(self._actor) or roles.exists()
+        return roles.exists() or directory_requires_two_step(self._actor)
 
     def require(self, permission: str) -> None:
         """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""

@@ -9,19 +9,13 @@ from __future__ import annotations
 
 from django import forms
 from django.conf import settings
-from django.contrib.auth import login
 from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.urls import reverse
-from django_otp import user_has_device
 
 from patron.core.external_identity import SignInRefusedError, sign_in_external
 from patron.core.ldap_directory import LdapDirectory, configured_directory
-from patron.core.two_step_pages import begin_code_step
-
-# The directory already checked the password, so the session needs only a backend that loads
-# the user by id on later requests.
-MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+from patron.core.two_step_pages import finish_directory_sign_in
 
 
 class LdapSignInForm(forms.Form):
@@ -43,10 +37,7 @@ def sign_in_page(request: HttpRequest) -> HttpResponse:
     except SignInRefusedError as refusal:
         form.add_error(None, refusal.args[0])
         return _render(request, form, status=403)
-    if user_has_device(user):
-        return begin_code_step(request, user, MODEL_BACKEND, reverse("home"))
-    login(request, user, backend=MODEL_BACKEND)
-    return redirect("two_step")
+    return finish_directory_sign_in(request, user, reverse("home"))
 
 
 def _render(request: HttpRequest, form: LdapSignInForm, status: int = 200) -> HttpResponse:

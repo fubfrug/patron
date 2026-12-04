@@ -9,9 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-# The URL schemes of an LDAP directory. An LDAP account's issuer is its directory's URL, so
-# these also tell an LDAP account from an OIDC one, whose issuer is an https URL.
-LDAP_SCHEMES = ("ldap://", "ldaps://")
+TLS_SCHEME = "ldaps://"
+DEFAULT_USER_FILTER = "(uid={username})"
+DEFAULT_EMAIL_ATTRIBUTE = "mail"
+DEFAULT_GROUPS_ATTRIBUTE = "memberOf"
 
 # The placeholder in PATRON_LDAP_USER_FILTER that the escaped username replaces.
 USERNAME_PLACEHOLDER = "{username}"
@@ -33,9 +34,9 @@ class LdapSettings:
     # Left out of repr, so the password can't reach a log or an error page.
     bind_password: str = field(repr=False)
     user_search_base: str
-    user_filter: str = "(uid={username})"
-    email_attribute: str = "mail"
-    groups_attribute: str = "memberOf"
+    user_filter: str = DEFAULT_USER_FILTER
+    email_attribute: str = DEFAULT_EMAIL_ATTRIBUTE
+    groups_attribute: str = DEFAULT_GROUPS_ATTRIBUTE
     start_tls: bool = False
 
 
@@ -50,11 +51,11 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
     if not url:
         return None
     start_tls = environment.get("PATRON_LDAP_START_TLS", "false").lower() == "true"
-    if not url.startswith(LDAP_SCHEMES):
+    if not url.startswith(("ldap://", TLS_SCHEME)):
         raise ValueError("PATRON_LDAP_URL must start with ldap:// or ldaps://.")
-    if not url.startswith("ldaps://") and not start_tls:
+    if not url.startswith(TLS_SCHEME) and not start_tls:
         raise ValueError("PATRON_LDAP_URL must start with ldaps://, or set PATRON_LDAP_START_TLS.")
-    user_filter = environment.get("PATRON_LDAP_USER_FILTER", "(uid={username})")
+    user_filter = environment.get("PATRON_LDAP_USER_FILTER", DEFAULT_USER_FILTER)
     if USERNAME_PLACEHOLDER not in user_filter:
         raise ValueError(f"PATRON_LDAP_USER_FILTER must contain {USERNAME_PLACEHOLDER}.")
     return LdapSettings(
@@ -64,8 +65,8 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
         bind_password=_required(environment, "PATRON_LDAP_BIND_PASSWORD"),
         user_search_base=_required(environment, "PATRON_LDAP_USER_SEARCH_BASE"),
         user_filter=user_filter,
-        email_attribute=environment.get("PATRON_LDAP_EMAIL_ATTRIBUTE", "mail"),
-        groups_attribute=environment.get("PATRON_LDAP_GROUPS_ATTRIBUTE", "memberOf"),
+        email_attribute=environment.get("PATRON_LDAP_EMAIL_ATTRIBUTE", DEFAULT_EMAIL_ATTRIBUTE),
+        groups_attribute=environment.get("PATRON_LDAP_GROUPS_ATTRIBUTE", DEFAULT_GROUPS_ATTRIBUTE),
         start_tls=start_tls,
     )
 

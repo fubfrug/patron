@@ -67,6 +67,7 @@ def test_the_right_password_gives_the_identity_with_its_groups(server: Server) -
         email_verified=True,
         directory_groups=frozenset({STAFF_DN, "cn=all,dc=example,dc=org"}),
         mfa=False,
+        requires_two_step=True,
     )
 
 

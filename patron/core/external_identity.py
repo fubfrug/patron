@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 
 from patron.core.audit_actor import DIRECTORY_ACTOR, audited_transaction, user_actor
 from patron.core.invitations import (
@@ -25,7 +25,6 @@ from patron.core.invitations import (
     open_invitations,
     refuse_address_unfit_for_account,
 )
-from patron.core.ldap_settings import LDAP_SCHEMES
 from patron.core.models import ExternalAccount, Group, Invitation
 
 NOT_ADMITTED = (
@@ -41,6 +40,8 @@ class ExternalIdentity:
     `issuer` and `subject` together name the person for good; an email address can change.
     `directory_groups` holds the names the directory gives the person's groups. `mfa` says
     whether the directory reports that the person passed multi-factor authentication.
+    `requires_two_step` says the account must use Patron's two-step sign-in, as an LDAP
+    account must.
     """
 
     issuer: str
@@ -49,6 +50,7 @@ class ExternalIdentity:
     email_verified: bool
     directory_groups: frozenset[str]
     mfa: bool
+    requires_two_step: bool = False
 
 
 class SignInRefusedError(PermissionDenied):
@@ -71,12 +73,9 @@ def sign_in_external(identity: ExternalIdentity) -> User:
     return account.user
 
 
-def is_ldap_account(user: User) -> bool:
-    """Return whether the user signs in through LDAP. An LDAP issuer is the directory's URL."""
-    is_ldap = Q()
-    for scheme in LDAP_SCHEMES:
-        is_ldap |= Q(issuer__startswith=scheme)
-    return ExternalAccount.objects.filter(is_ldap, user=user).exists()
+def directory_requires_two_step(user: User) -> bool:
+    """Return whether the directory the user signs in through requires two-step sign-in."""
+    return ExternalAccount.objects.filter(user=user, requires_two_step=True).exists()
 
 
 def map_directory_groups(user: User, directory_groups: Collection[str]) -> list[Group]:
@@ -123,6 +122,7 @@ def _admit_new_account(identity: ExternalIdentity) -> ExternalAccount:
             issuer=identity.issuer,
             subject=identity.subject,
             admitted_by_invitation=invitation is not None,
+            requires_two_step=identity.requires_two_step,
         )
 
 

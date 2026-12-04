@@ -109,15 +109,17 @@ class LdapDirectory:
         external account, which their existing address then blocks until an Admin steps in.
         """
         emails = _values(entry, self.settings.email_attribute)
-        if not emails or not emails[0].strip():
+        email = emails[0] if emails else ""
+        if not email.strip():
             raise SignInRefusedError(NO_ADDRESS)
         return ExternalIdentity(
             issuer=self.settings.url,
             subject=entry.entry_dn,
-            email=emails[0].strip(),
+            email=email,
             email_verified=True,
             directory_groups=frozenset(_values(entry, self.settings.groups_attribute)),
             mfa=False,
+            requires_two_step=True,
         )
 
     def _connect_over_tls(self, user: str, password: str) -> Connection:

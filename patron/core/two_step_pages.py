@@ -34,6 +34,10 @@ FIRST_STEP_KEY = "patron_two_step_password_passed"
 WRONG_CODE = "That code is not right. Enter the current code from your authenticator app."
 TOO_MANY_WRONG_CODES = "Too many wrong codes. Wait a minute, then enter the current code."
 
+# A directory such as OIDC or LDAP already checked who the person is, so the session needs only
+# a backend that loads the user by id on later requests.
+MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
+
 
 class CodeForm(forms.Form):
     code = forms.CharField(
@@ -79,6 +83,14 @@ def begin_code_step(request: HttpRequest, user: User, backend: str, next_url: st
         "next": next_url,
     }
     return redirect("sign_in_code")
+
+
+def finish_directory_sign_in(request: HttpRequest, user: User, next_url: str) -> HttpResponse:
+    """Sign in a user a directory vouched for, after the code step if they have two-step on."""
+    if user_has_device(user):
+        return begin_code_step(request, user, MODEL_BACKEND, next_url)
+    login(request, user, backend=MODEL_BACKEND)
+    return redirect(next_url)
 
 
 def sign_in_code_page(request: HttpRequest) -> HttpResponse:
