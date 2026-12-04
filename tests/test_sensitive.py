@@ -14,12 +14,8 @@ from patron.core.permissions import PermissionDeniedError
 
 
 @pytest.fixture
-def volunteer_crm(admin_crm: Crm) -> Crm:
-    """A `Crm` for a user who can read and write Contacts, but not Sensitive data."""
-    volunteer = User.objects.create_user(username="volunteer")
-    role = admin_crm.create_role("Volunteer", ["core:contact.read", "core:contact.write"])
-    admin_crm.create_group("Volunteers", role_ids=[role.id], member_ids=[volunteer.id])
-    return Crm(volunteer)
+def volunteer_crm(volunteer_user: User) -> Crm:
+    return Crm(volunteer_user)
 
 
 def test_a_reader_without_the_permission_sees_no_sensitive_note(

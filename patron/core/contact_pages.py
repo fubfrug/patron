@@ -14,7 +14,6 @@ from django.views.decorators.http import require_POST
 
 from patron.core.crm import Crm
 from patron.core.models import Contact
-from patron.core.permissions import CONTACT_READ_SENSITIVE
 
 
 def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
@@ -30,7 +29,7 @@ class NoteForm(forms.Form):
 def note_form(crm: Crm, data: object = None) -> NoteForm:
     """Return the add-a-note form. Only a user who can write Sensitive notes gets the box."""
     form = NoteForm(data)
-    if CONTACT_READ_SENSITIVE not in crm.permissions():
+    if not crm.can_read_sensitive():
         del form.fields["sensitive"]
     return form
 

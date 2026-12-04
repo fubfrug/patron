@@ -18,7 +18,7 @@ from patron.core.audit_actor import audited_transaction
 from patron.core.contact_record import (
     ContactRecord,
     contact_record,
-    sensitive_field_names,
+    hidden_field_names,
     visible_history,
 )
 from patron.core.models import AuditEntry, Contact, Group, Note, Role, SensitiveField
@@ -108,7 +108,7 @@ class Crm:
     def writable_contact_fields(self) -> tuple[str, ...]:
         """Return the Contact fields the actor may set, in the order the pages show them."""
         self.require(CONTACT_WRITE)
-        hidden = frozenset() if self._can_read_sensitive() else sensitive_field_names()
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
         return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
 
     def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> Note:
@@ -142,22 +142,24 @@ class Crm:
         """Check that the actor may write these Contact fields, Sensitive ones included."""
         self.require(CONTACT_WRITE)
         _refuse_uneditable_fields(fields)
-        if not sensitive_field_names().isdisjoint(fields):
-            self.require(CONTACT_READ_SENSITIVE)
+        hidden = hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+        if not hidden.isdisjoint(fields):
+            raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
 
-    def _can_read_sensitive(self) -> bool:
+    def can_read_sensitive(self) -> bool:
+        """Say whether the actor may read, and so also write, Sensitive fields and notes."""
         return CONTACT_READ_SENSITIVE in self.permissions()
 
     def _record(self, contact: Contact) -> ContactRecord:
         return contact_record(
-            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self._can_read_sensitive()
+            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
         )
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
         entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
-        return visible_history(entries, can_read_sensitive=self._can_read_sensitive())
+        return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
     def list_roles(self) -> list[Role]:
         self.require(ACCESS_MANAGE)

@@ -26,7 +26,10 @@ class ContactRecord:
         return {name: _label(name, value) for name, value in self.fields.items()}
 
 
-def sensitive_field_names() -> frozenset[str]:
+def hidden_field_names(*, can_read_sensitive: bool) -> frozenset[str]:
+    """Return the Contact fields a reader may neither see nor write."""
+    if can_read_sensitive:
+        return frozenset()
     return frozenset(SensitiveField.objects.values_list("field_name", flat=True))
 
 
@@ -34,7 +37,7 @@ def contact_record(
     contact: Contact, field_names: Iterable[str], *, can_read_sensitive: bool
 ) -> ContactRecord:
     """Return the named fields and the notes of a Contact that the reader may see."""
-    hidden = frozenset() if can_read_sensitive else sensitive_field_names()
+    hidden = hidden_field_names(can_read_sensitive=can_read_sensitive)
     notes = Note.objects.filter(contact=contact).select_related("author")
     if not can_read_sensitive:
         notes = notes.filter(is_sensitive=False)
@@ -49,45 +52,50 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
     """Return a Contact's audit entries with Sensitive data left out.
 
     An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
-    and an update that changed only Sensitive fields is left out, so no empty entry hints at it.
+    and an update that changed only Sensitive fields is left out, so no empty entry hints at
+    it. An entry from any other table is left out too, until that table says how to hide its
+    Sensitive data: an unknown table fails closed instead of leaking.
     """
     if can_read_sensitive:
         return entries
-    hidden_fields = sensitive_field_names()
+    hidden_fields = hidden_field_names(can_read_sensitive=False)
     sensitive_notes = _sensitive_note_ids(entries)
     visible = []
     for entry in entries:
-        if entry.table_name == Note._meta.db_table and entry.row_id in sensitive_notes:
+        if entry.table_name == Note._meta.db_table:
+            if entry.row_id not in sensitive_notes:
+                visible.append(entry)
             continue
-        if entry.table_name == Contact._meta.db_table and not _hide_fields(entry, hidden_fields):
+        if entry.table_name != Contact._meta.db_table:
             continue
+        shown = {
+            name: change for name, change in entry.changes.items() if name not in hidden_fields
+        }
+        if entry.changes and not shown:
+            continue
+        entry.changes = shown
         visible.append(entry)
     return visible
 
 
 def _sensitive_note_ids(entries: list[AuditEntry]) -> set[int]:
-    """Return the ids of the notes in these entries that are, or ever were, Sensitive."""
-    note_entries = [entry for entry in entries if entry.table_name == Note._meta.db_table]
-    ever_sensitive = {
-        entry.row_id
-        for entry in note_entries
-        if True in entry.changes.get("is_sensitive", {}).values()
-    }
-    note_ids = {entry.row_id for entry in note_entries}
+    """Return the ids of the notes in these entries that are, or ever were, Sensitive.
+
+    The audit diffs cover a note created as Sensitive. The current rows cover a note whose
+    creation is in another Contact's history, such as a note a merge moved here.
+    """
+    note_ids = {entry.row_id for entry in entries if entry.table_name == Note._meta.db_table}
+    ever_sensitive = {entry.row_id for entry in entries if _was_ever_sensitive(entry)}
     now_sensitive = Note.objects.filter(pk__in=note_ids, is_sensitive=True).values_list(
         "pk", flat=True
     )
-    return ever_sensitive | set(now_sensitive)
+    return (ever_sensitive & note_ids) | set(now_sensitive)
 
 
-def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
-    """Remove hidden fields from the entry's changes. Return whether anything is left to show."""
-    if not entry.changes:
-        return True
-    entry.changes = {
-        name: change for name, change in entry.changes.items() if name not in hidden_fields
-    }
-    return bool(entry.changes)
+def _was_ever_sensitive(entry: AuditEntry) -> bool:
+    """Say whether the entry's row was Sensitive before or after the change it records."""
+    change = entry.changes.get("is_sensitive", {})
+    return change.get("old") is True or change.get("new") is True
 
 
 def _label(field_name: str, value: object) -> object:

@@ -118,12 +118,8 @@ def test_an_empty_note_shows_the_error(staff_client: Client, crm: Crm) -> None:
 
 
 @pytest.fixture
-def volunteer_client(client: Client, admin_crm: Crm) -> Client:
-    """A client signed in as a user who can read and write Contacts, but not Sensitive data."""
-    volunteer = User.objects.create_user(username="volunteer")
-    role = admin_crm.create_role("Volunteer", ["core:contact.read", "core:contact.write"])
-    admin_crm.create_group("Volunteers", role_ids=[role.id], member_ids=[volunteer.id])
-    client.force_login(volunteer)
+def volunteer_client(client: Client, volunteer_user: User) -> Client:
+    client.force_login(volunteer_user)
     return client
 
 
