@@ -11,7 +11,7 @@ from patron.core.permissions import CONTACT_READ, CONTACT_WRITE, PermissionDenie
 
 
 def related(crm: Crm, contact_id: int) -> list[tuple[str, str]]:
-    return [(link.label, link.contact.name) for link in crm.contact_relationships(contact_id)]
+    return [(link.label, link.contact.heading) for link in crm.contact_relationships(contact_id)]
 
 
 def test_a_relationship_shows_on_both_contacts(crm: Crm) -> None:

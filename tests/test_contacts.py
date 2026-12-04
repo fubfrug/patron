@@ -28,18 +28,18 @@ def test_a_created_person_contact_reads_back_with_every_field(crm: Crm) -> None:
 
     contact = crm.get_contact(created.id)
 
-    assert contact.kind == "person"
-    assert contact.name == "Maria Ortega"
-    assert contact.preferred_name == "Mari"
-    assert contact.form_of_address == "Judge Ortega"
-    assert contact.email == "maria@example.org"
-    assert contact.phone == "817-555-0100"
-    assert contact.street_address == "100 Main St"
-    assert contact.city == "Fort Worth"
-    assert contact.state == "TX"
-    assert contact.postal_code == "76102"
-    assert contact.preferred_contact_method == "phone"
-    assert contact.do_not_contact is True
+    assert contact.fields["kind"] == "person"
+    assert contact.fields["name"] == "Maria Ortega"
+    assert contact.fields["preferred_name"] == "Mari"
+    assert contact.fields["form_of_address"] == "Judge Ortega"
+    assert contact.fields["email"] == "maria@example.org"
+    assert contact.fields["phone"] == "817-555-0100"
+    assert contact.fields["street_address"] == "100 Main St"
+    assert contact.fields["city"] == "Fort Worth"
+    assert contact.fields["state"] == "TX"
+    assert contact.fields["postal_code"] == "76102"
+    assert contact.fields["preferred_contact_method"] == "phone"
+    assert contact.fields["do_not_contact"] is True
 
 
 def test_an_update_changes_only_the_fields_given(crm: Crm) -> None:
@@ -50,10 +50,10 @@ def test_an_update_changes_only_the_fields_given(crm: Crm) -> None:
     crm.update_contact(created.id, {"preferred_name": "Bobby", "do_not_contact": True})
 
     contact = crm.get_contact(created.id)
-    assert contact.preferred_name == "Bobby"
-    assert contact.do_not_contact is True
-    assert contact.name == "Bob Smith"
-    assert contact.email == "bob@example.org"
+    assert contact.fields["preferred_name"] == "Bobby"
+    assert contact.fields["do_not_contact"] is True
+    assert contact.fields["name"] == "Bob Smith"
+    assert contact.fields["email"] == "bob@example.org"
 
 
 def test_a_contact_with_an_invalid_email_is_refused(crm: Crm) -> None:
@@ -76,7 +76,7 @@ def test_a_refused_update_changes_nothing(crm: Crm) -> None:
     with pytest.raises(ValidationError):
         crm.update_contact(created.id, {"preferred_name": "Bobby", "email": "not an email"})
 
-    assert crm.get_contact(created.id).preferred_name == ""
+    assert crm.get_contact(created.id).fields["preferred_name"] == ""
     assert len(crm.contact_history(created.id)) == 1
 
 

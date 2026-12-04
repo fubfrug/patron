@@ -15,6 +15,7 @@ from patron.core.access_pages import (
     roles_page,
 )
 from patron.core.contact_pages import (
+    add_note_page,
     add_tag_page,
     contact_page,
     edit_contact_page,
@@ -44,6 +45,7 @@ urlpatterns = [
         remove_relationship_page,
         name="remove_relationship",
     ),
+    path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),

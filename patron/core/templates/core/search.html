@@ -11,9 +11,9 @@
     <ul class="results">
       {% for contact in contacts %}
         <li>
-          <a href="{% url 'contact' contact.id %}">{{ contact.name }}</a>
-          {% if contact.form_of_address %}<br>{{ contact.form_of_address }}{% endif %}
-          {% if contact.phone %}<br><a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+          <a href="{% url 'contact' contact.id %}">{{ contact.heading }}</a>
+          {% if contact.fields.form_of_address %}<br>{{ contact.fields.form_of_address }}{% endif %}
+          {% if contact.fields.phone %}<br><a href="tel:{{ contact.fields.phone }}">{{ contact.fields.phone }}</a>{% endif %}
         </li>
       {% empty %}
         <li>No Contacts match “{{ query }}”.</li>

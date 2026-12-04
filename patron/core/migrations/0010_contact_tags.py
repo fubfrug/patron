@@ -23,7 +23,7 @@ DROP TRIGGER contact_tags_audit ON contact_tags;
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0006_preset_roles")]
+    dependencies = [("core", "0009_sensitive_fields")]
 
     operations = [
         migrations.CreateModel(

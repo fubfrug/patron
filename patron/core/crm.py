@@ -17,11 +17,29 @@ from django.db.models.functions import Lower
 from django.http import Http404
 
 from patron.core.audit_actor import audited_transaction
+from patron.core.contact_record import (
+    ContactRecord,
+    NoteRecord,
+    contact_record,
+    contact_summary,
+    hidden_field_names,
+    visible_history,
+)
 from patron.core.contact_search import contacts_matching
-from patron.core.models import AuditEntry, Contact, Group, Relationship, Role, Tag
+from patron.core.models import (
+    AuditEntry,
+    Contact,
+    Group,
+    Note,
+    Relationship,
+    Role,
+    SensitiveField,
+    Tag,
+)
 from patron.core.permissions import (
     ACCESS_MANAGE,
     CONTACT_READ,
+    CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
     PermissionDeniedError,
 )
@@ -55,13 +73,17 @@ class ContactNotFoundError(NotFoundError):
     """No Contact has the requested id."""
 
 
+# The fields a search result or a Relationship shows of a Contact, when the reader may see them.
+SUMMARY_FIELDS = ("name", "form_of_address", "phone")
+
+
 @dataclass(frozen=True)
 class RelatedContact:
     """One Relationship as one Contact's page shows it: the other Contact and what it is to them."""
 
     relationship_id: int
     label: str
-    contact: Contact
+    contact: ContactRecord
 
 
 class Crm:
@@ -83,40 +105,98 @@ class Crm:
         if permission not in self.permissions():
             raise PermissionDeniedError(permission)
 
-    def create_contact(self, fields: Mapping[str, object]) -> Contact:
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(fields)
+    def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+        self._require_writable(fields)
         contact = Contact(**fields)
         contact.full_clean()
         with audited_transaction(self._audit_actor):
             contact.save()
-        return contact
+        return self._record(contact)
 
-    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> Contact:
+    def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> ContactRecord:
         """Change the given fields of one Contact and leave the rest as they are."""
-        self.require(CONTACT_WRITE)
-        _refuse_uneditable_fields(changes)
+        self._require_writable(changes)
         with audited_transaction(self._audit_actor):
             contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
             for field_name, value in changes.items():
                 setattr(contact, field_name, value)
             contact.full_clean()
             contact.save(update_fields=list(changes))
-        return contact
+        return self._record(contact)
 
-    def get_contact(self, contact_id: int) -> Contact:
+    def get_contact(self, contact_id: int) -> ContactRecord:
         self.require(CONTACT_READ)
-        return _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        return self._record(_find(Contact.objects.all(), contact_id, ContactNotFoundError))
 
-    def search_contacts(self, query: str) -> list[Contact]:
-        """Find Contacts by name, email, phone, or tag. See `contacts_matching` for the rules."""
+    def writable_contact_fields(self) -> tuple[str, ...]:
+        """Return the Contact fields the actor may set, in the order the pages show them."""
+        self.require(CONTACT_WRITE)
+        hidden = self._hidden_fields()
+        return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
+
+    def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
+        """Add a note to a Contact, written now by the actor. Older notes stay as they are.
+
+        A Sensitive note also needs `core:contact.read_sensitive`, which covers writing
+        Sensitive data as well as reading it.
+        """
+        self.require(CONTACT_WRITE)
+        if sensitive:
+            self.require(CONTACT_READ_SENSITIVE)
+        contact = _find(Contact.objects.all(), contact_id, ContactNotFoundError)
+        note = Note(contact=contact, author=self._actor, text=text, is_sensitive=sensitive)
+        note.full_clean()
+        with audited_transaction(self._audit_actor):
+            note.save()
+        return NoteRecord.from_note(note)
+
+    def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
+        """Mark a Contact field Sensitive, or Standard again."""
+        self.require(ACCESS_MANAGE)
+        if field_name not in EDITABLE_CONTACT_FIELDS:
+            raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
+        with audited_transaction(self._audit_actor):
+            if sensitive:
+                SensitiveField.objects.get_or_create(field_name=field_name)
+            else:
+                SensitiveField.objects.filter(field_name=field_name).delete()
+
+    def _require_writable(self, fields: Mapping[str, object]) -> None:
+        """Check that the actor may write these Contact fields, Sensitive ones included."""
+        self.require(CONTACT_WRITE)
+        _refuse_uneditable_fields(fields)
+        hidden = self._hidden_fields()
+        if not hidden.isdisjoint(fields):
+            raise PermissionDeniedError(CONTACT_READ_SENSITIVE)
+
+    def _hidden_fields(self) -> frozenset[str]:
+        return hidden_field_names(can_read_sensitive=self.can_read_sensitive())
+
+    def can_read_sensitive(self) -> bool:
+        """Say whether the actor may read, and so also write, Sensitive fields and notes."""
+        return CONTACT_READ_SENSITIVE in self.permissions()
+
+    def _record(self, contact: Contact) -> ContactRecord:
+        return contact_record(
+            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
+        )
+
+    def search_contacts(self, query: str) -> list[ContactRecord]:
+        """Find Contacts by name, email, phone, or tag. See `contacts_matching` for the rules.
+
+        Each result is a summary without notes. A field the actor may not see is neither
+        matched nor shown.
+        """
         self.require(CONTACT_READ)
-        return list(contacts_matching(query))
+        hidden = self._hidden_fields()
+        contacts = contacts_matching(query, hidden)
+        return [contact_summary(contact, SUMMARY_FIELDS, hidden) for contact in contacts]
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
         self.require(CONTACT_READ)
-        return list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
+        return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
     def add_tag(self, contact_id: int, name: str) -> Tag:
         """Tag a Contact. A tag the Contact already has, in any letter case, stays as it is."""
@@ -166,11 +246,12 @@ class Crm:
     def contact_relationships(self, contact_id: int) -> list[RelatedContact]:
         """Return a Contact's Relationships from either side, sorted by label, then name."""
         self.require(CONTACT_READ)
+        hidden = self._hidden_fields()
         relationships = Relationship.objects.filter(_either_side(contact_id)).select_related(
             "contact", "related_contact"
         )
-        links = [_as_seen_from(contact_id, relationship) for relationship in relationships]
-        return sorted(links, key=lambda link: (link.label, link.contact.name))
+        links = [_as_seen_from(contact_id, relationship, hidden) for relationship in relationships]
+        return sorted(links, key=lambda link: (link.label, link.contact.heading))
 
     def list_roles(self) -> list[Role]:
         self.require(ACCESS_MANAGE)
@@ -271,13 +352,16 @@ def _either_side(contact_id: int) -> Q:
     return Q(contact_id=contact_id) | Q(related_contact_id=contact_id)
 
 
-def _as_seen_from(contact_id: int, relationship: Relationship) -> RelatedContact:
+def _as_seen_from(
+    contact_id: int, relationship: Relationship, hidden: frozenset[str]
+) -> RelatedContact:
     """Name the other Contact and what it is to this one, such as "Employee"."""
-    if contact_id == relationship.contact_id:
-        label = relationship.get_kind_display()
-        return RelatedContact(relationship.id, label, relationship.related_contact)
-    label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, relationship.get_kind_display())
-    return RelatedContact(relationship.id, label, relationship.contact)
+    label = relationship.get_kind_display()
+    other = relationship.related_contact
+    if contact_id != relationship.contact_id:
+        label = Relationship.RECIPROCAL_LABELS.get(relationship.kind, label)
+        other = relationship.contact
+    return RelatedContact(relationship.id, label, contact_summary(other, SUMMARY_FIELDS, hidden))
 
 
 def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:

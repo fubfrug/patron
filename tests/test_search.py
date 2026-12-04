@@ -26,7 +26,7 @@ def maria(crm: Crm) -> int:
 
 
 def found(crm: Crm, query: str) -> list[str]:
-    return [contact.name for contact in crm.search_contacts(query)]
+    return [contact.heading for contact in crm.search_contacts(query)]
 
 
 @pytest.mark.parametrize("query", ["Maria Ortega", "ortega", "MARI", "Mari"])

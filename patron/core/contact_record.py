@@ -1,0 +1,155 @@
+"""Pipeline step 7: hide Sensitive data, giving one Contact as its reader may see it.
+
+A reader without `core:contact.read_sensitive` gets no Sensitive field and no Sensitive note.
+They are left out, not blanked, so nothing hints at what is hidden.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from django.contrib.auth.models import User
+
+from patron.core.models import AuditEntry, Contact, Note, Relationship, SensitiveField, Tag
+
+# Tables whose audit rows hold no Sensitive data, so every reader of the Contact sees them whole.
+# A tag's name and a Relationship's kind and Contact ids are always Standard.
+STANDARD_TABLES = frozenset({Tag._meta.db_table, Relationship._meta.db_table})
+
+
+@dataclass(frozen=True)
+class NoteRecord:
+    """One note as its reader sees it. It holds no link back to the unfiltered Contact."""
+
+    id: int
+    author: User
+    written_at: datetime
+    text: str
+    is_sensitive: bool
+
+    @classmethod
+    def from_note(cls, note: Note) -> NoteRecord:
+        return cls(note.id, note.author, note.written_at, note.text, note.is_sensitive)
+
+
+@dataclass(frozen=True)
+class ContactRecord:
+    """One Contact's visible fields, and its visible notes, newest first."""
+
+    id: int
+    fields: Mapping[str, object]
+    notes: tuple[NoteRecord, ...]
+
+    @property
+    def heading(self) -> str:
+        """The Contact's name, or its id when the reader may not see the name."""
+        return str(self.fields.get("name") or f"Contact {self.id}")
+
+    @property
+    def display(self) -> dict[str, object]:
+        """Each field as the pages show it: a choice field gives its label, not its stored value."""
+        return {name: _label(name, value) for name, value in self.fields.items()}
+
+
+def hidden_field_names(*, can_read_sensitive: bool) -> frozenset[str]:
+    """Return the Contact fields a reader may neither see nor write."""
+    if can_read_sensitive:
+        return frozenset()
+    return frozenset(SensitiveField.objects.values_list("field_name", flat=True))
+
+
+def contact_record(
+    contact: Contact, field_names: Iterable[str], *, can_read_sensitive: bool
+) -> ContactRecord:
+    """Return the named fields and the notes of a Contact that the reader may see."""
+    hidden = hidden_field_names(can_read_sensitive=can_read_sensitive)
+    notes = Note.objects.filter(contact=contact).select_related("author")
+    if not can_read_sensitive:
+        notes = notes.filter(is_sensitive=False)
+    return ContactRecord(
+        id=contact.id,
+        fields=_visible_fields(contact, field_names, hidden),
+        notes=tuple(NoteRecord.from_note(note) for note in notes.order_by("-written_at", "-id")),
+    )
+
+
+def contact_summary(
+    contact: Contact, field_names: Iterable[str], hidden: frozenset[str]
+) -> ContactRecord:
+    """Return a Contact's visible fields without its notes, for a list such as search results.
+
+    `hidden` comes from `hidden_field_names`, found once for the whole list.
+    """
+    return ContactRecord(
+        id=contact.id, fields=_visible_fields(contact, field_names, hidden), notes=()
+    )
+
+
+def _visible_fields(
+    contact: Contact, field_names: Iterable[str], hidden: frozenset[str]
+) -> dict[str, object]:
+    return {name: getattr(contact, name) for name in field_names if name not in hidden}
+
+
+def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> list[AuditEntry]:
+    """Return a Contact's audit entries with Sensitive data left out.
+
+    An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
+    and an update that changed only Sensitive fields is left out, so no empty entry hints at
+    it. An entry from a table in `STANDARD_TABLES` stays whole. An entry from any other table
+    is left out, until that table says how to hide its Sensitive data: an unknown table fails
+    closed instead of leaking.
+    """
+    if can_read_sensitive:
+        return entries
+    hidden_fields = hidden_field_names(can_read_sensitive=False)
+    sensitive_notes = _sensitive_note_ids(entries)
+    visible = []
+    for entry in entries:
+        if entry.table_name in STANDARD_TABLES:
+            visible.append(entry)
+        elif entry.table_name == Note._meta.db_table:
+            if entry.row_id not in sensitive_notes:
+                visible.append(entry)
+        elif entry.table_name == Contact._meta.db_table and _hide_fields(entry, hidden_fields):
+            visible.append(entry)
+    return visible
+
+
+def _hide_fields(entry: AuditEntry, hidden_fields: frozenset[str]) -> bool:
+    """Drop the hidden fields from a Contact entry. Say whether anything is left to show.
+
+    An entry that changed only hidden fields has nothing left, so no empty entry hints at it.
+    """
+    shown = {name: change for name, change in entry.changes.items() if name not in hidden_fields}
+    if entry.changes and not shown:
+        return False
+    entry.changes = shown
+    return True
+
+
+def _sensitive_note_ids(entries: list[AuditEntry]) -> set[int]:
+    """Return the ids of the notes in these entries that are, or ever were, Sensitive.
+
+    The audit diffs cover a note created as Sensitive. The current rows cover a note whose
+    creation is in another Contact's history, such as a note a merge moved here.
+    """
+    note_ids = {entry.row_id for entry in entries if entry.table_name == Note._meta.db_table}
+    ever_sensitive = {entry.row_id for entry in entries if _was_ever_sensitive(entry)}
+    now_sensitive = Note.objects.filter(pk__in=note_ids, is_sensitive=True).values_list(
+        "pk", flat=True
+    )
+    return (ever_sensitive & note_ids) | set(now_sensitive)
+
+
+def _was_ever_sensitive(entry: AuditEntry) -> bool:
+    """Say whether the entry's row was Sensitive before or after the change it records."""
+    change = entry.changes.get("is_sensitive", {})
+    return change.get("old") is True or change.get("new") is True
+
+
+def _label(field_name: str, value: object) -> object:
+    choices = dict(Contact._meta.get_field(field_name).flatchoices)
+    return choices.get(value, value)

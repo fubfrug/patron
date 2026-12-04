@@ -18,6 +18,14 @@ _Avoid_: Label, category, segment
 A link between two Contacts, such as spouse, employer, or household member, that shows on both Contacts.
 _Avoid_: Connection, link, household (as a record)
 
+**Note**:
+A dated remark about a Contact, kept with the person who wrote it. Adding a note never changes an older one.
+_Avoid_: Comment, memo, activity
+
+**Sensitive**:
+Said of a field or a note that only people with `core:contact.read_sensitive` may read or write. For anyone else it is left out entirely, not shown blank. Every field that is not Sensitive is Standard.
+_Avoid_: Private, restricted, confidential
+
 **Suggested match**:
 A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
 _Avoid_: Duplicate, possible dupe
