@@ -31,6 +31,7 @@ from patron.core.contact_setup_pages import (
     sensitive_fields_page,
 )
 from patron.core.invitation_pages import accept_invitation_page
+from patron.core.merge_pages import merge_contacts_page
 from patron.core.oidc_pages import callback_page as oidc_callback_page
 from patron.core.oidc_pages import start_page as oidc_start_page
 from patron.core.plugin_pages import (
@@ -72,6 +73,7 @@ urlpatterns = [
         name="remove_relationship",
     ),
     path("contacts/<int:contact_id>/notes/", add_note_page, name="add_note"),
+    path("contacts/<int:contact_id>/merge/", merge_contacts_page, name="merge_contacts"),
     path("access/roles/", roles_page, name="roles"),
     path("access/roles/new/", new_role_page, name="new_role"),
     path("access/roles/<int:role_id>/", role_page, name="role"),

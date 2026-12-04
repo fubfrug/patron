@@ -96,6 +96,11 @@ class Relationship(models.Model):
     kind = models.CharField(max_length=20, choices=Kind.choices)
     related_contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
 
+    @staticmethod
+    def involving(contact_id: int) -> models.Q:
+        """Match the Relationships that have the Contact on either side."""
+        return models.Q(contact_id=contact_id) | models.Q(related_contact_id=contact_id)
+
     class Meta:
         db_table = "relationships"
         constraints = [
@@ -112,6 +117,21 @@ class Relationship(models.Model):
                 violation_error_message="A Contact cannot have a relationship with itself.",
             ),
         ]
+
+
+class ContactMerge(models.Model):
+    """The tombstone a merge leaves: the absorbed Contact's id now leads to the kept Contact.
+
+    `absorbed_contact_id` is a plain number, because the absorbed Contact no longer exists.
+    When a kept Contact is later absorbed in turn, its tombstones move to the new kept
+    Contact, so every lookup takes one step.
+    """
+
+    absorbed_contact_id = models.BigIntegerField(unique=True)
+    kept_contact = models.ForeignKey(Contact, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "contact_merges"
 
 
 class Note(models.Model):
