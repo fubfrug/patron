@@ -24,7 +24,6 @@ class PermissionDeniedError(PermissionDenied):
 
     def __init__(self, permission: str) -> None:
         super().__init__(f"Permission denied: this needs the Permission {permission}.")
-        self.permission = permission
 
 
 def refuse_unknown_permissions(names: list[str]) -> None:

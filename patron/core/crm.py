@@ -12,6 +12,7 @@ from collections.abc import Collection, Mapping
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
+from django.http import Http404
 
 from patron.core.audit_actor import audited_transaction
 from patron.core.models import AuditEntry, Contact, Group, Role
@@ -40,20 +41,15 @@ EDITABLE_CONTACT_FIELDS = (
 )
 
 
-class NotFoundError(Exception):
-    """No record of the requested kind has the requested id."""
+class NotFoundError(Http404):
+    """No record of the requested kind has the requested id.
+
+    It subclasses Django's `Http404`, so a page that lets it escape answers 404.
+    """
 
 
 class ContactNotFoundError(NotFoundError):
     """No Contact has the requested id."""
-
-
-class RoleNotFoundError(NotFoundError):
-    """No Role has the requested id."""
-
-
-class GroupNotFoundError(NotFoundError):
-    """No Group has the requested id."""
 
 
 class Crm:
@@ -111,7 +107,7 @@ class Crm:
 
     def get_role(self, role_id: int) -> Role:
         self.require(ACCESS_MANAGE)
-        return _find(Role.objects.all(), role_id, RoleNotFoundError)
+        return _find(Role.objects.all(), role_id, NotFoundError)
 
     def create_role(self, name: str, permissions: Collection[str]) -> Role:
         self.require(ACCESS_MANAGE)
@@ -120,14 +116,14 @@ class Crm:
     def clone_role(self, role_id: int, name: str) -> Role:
         """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
         self.require(ACCESS_MANAGE)
-        source = _find(Role.objects.all(), role_id, RoleNotFoundError)
+        source = _find(Role.objects.all(), role_id, NotFoundError)
         return self._save_new_role(Role(name=name, permissions=list(source.permissions)))
 
     def update_role(self, role_id: int, name: str, permissions: Collection[str]) -> Role:
         """Rename a Role and replace its Permissions. A preset Role is refused."""
         self.require(ACCESS_MANAGE)
         with audited_transaction(self._audit_actor):
-            role = _find(Role.objects.select_for_update(), role_id, RoleNotFoundError)
+            role = _find(Role.objects.select_for_update(), role_id, NotFoundError)
             if role.is_preset:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
@@ -148,22 +144,15 @@ class Crm:
 
     def get_group(self, group_id: int) -> Group:
         self.require(ACCESS_MANAGE)
-        return _find(
-            Group.objects.prefetch_related("roles", "members"), group_id, GroupNotFoundError
-        )
+        return _find(Group.objects.prefetch_related("roles", "members"), group_id, NotFoundError)
 
     def create_group(
         self, name: str, role_ids: Collection[int], member_ids: Collection[int]
     ) -> Group:
         self.require(ACCESS_MANAGE)
-        group = Group(name=name)
-        group.full_clean()
         roles, members = _roles_and_users(role_ids, member_ids)
         with audited_transaction(self._audit_actor):
-            group.save()
-            group.roles.set(roles)
-            group.members.set(members)
-        return group
+            return _save_group(Group(name=name), roles, members)
 
     def update_group(
         self, group_id: int, name: str, role_ids: Collection[int], member_ids: Collection[int]
@@ -172,13 +161,9 @@ class Crm:
         self.require(ACCESS_MANAGE)
         roles, members = _roles_and_users(role_ids, member_ids)
         with audited_transaction(self._audit_actor):
-            group = _find(Group.objects.select_for_update(), group_id, GroupNotFoundError)
+            group = _find(Group.objects.select_for_update(), group_id, NotFoundError)
             group.name = name
-            group.full_clean()
-            group.save()
-            group.roles.set(roles)
-            group.members.set(members)
-        return group
+            return _save_group(group, roles, members)
 
     def list_users(self) -> list[User]:
         """Return the active users an Admin can add to a Group."""
@@ -195,6 +180,14 @@ def _find[Record: Contact | Role | Group](
         raise not_found(record_id) from error
 
 
+def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:
+    group.full_clean()
+    group.save()
+    group.roles.set(roles)
+    group.members.set(members)
+    return group
+
+
 def _roles_and_users(
     role_ids: Collection[int], member_ids: Collection[int]
 ) -> tuple[list[Role], list[User]]:
@@ -202,9 +195,9 @@ def _roles_and_users(
     roles = list(Role.objects.filter(pk__in=role_ids))
     members = list(User.objects.filter(pk__in=member_ids))
     if len(roles) < len(set(role_ids)):
-        raise ValidationError({"roles": "A chosen Role does not exist."})
+        raise ValidationError({"role_ids": "A chosen Role does not exist."})
     if len(members) < len(set(member_ids)):
-        raise ValidationError({"members": "A chosen user does not exist."})
+        raise ValidationError({"member_ids": "A chosen user does not exist."})
     return roles, members
 
 

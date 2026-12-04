@@ -91,10 +91,11 @@ def test_an_admin_creates_a_group_and_changes_its_members(
     staff = next(role for role in admin_crm.list_roles() if role.name == "Staff")
 
     created = admin_client.post(
-        "/access/groups/new/", {"name": "Volunteers", "roles": [staff.id], "members": [member.id]}
+        "/access/groups/new/",
+        {"name": "Volunteers", "role_ids": [staff.id], "member_ids": [member.id]},
     )
     group_page = admin_client.get(created.url)
-    admin_client.post(created.url, {"name": "Volunteers", "roles": [staff.id], "members": []})
+    admin_client.post(created.url, {"name": "Volunteers", "role_ids": [staff.id], "member_ids": []})
 
     assert "maria" in group_page.text
     assert "Staff" in group_page.text

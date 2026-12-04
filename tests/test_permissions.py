@@ -146,9 +146,9 @@ def test_two_roles_cannot_share_a_name(admin_crm: Crm) -> None:
 
 
 def test_a_group_with_a_missing_role_or_user_is_refused(admin_crm: Crm, member: User) -> None:
-    with pytest.raises(ValidationError, match="roles"):
+    with pytest.raises(ValidationError, match="role_ids"):
         admin_crm.create_group("Readers", role_ids=[999999], member_ids=[])
-    with pytest.raises(ValidationError, match="members"):
+    with pytest.raises(ValidationError, match="member_ids"):
         admin_crm.create_group("Readers", role_ids=[], member_ids=[member.id, 999999])
 
 
