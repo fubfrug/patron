@@ -1,4 +1,4 @@
-"""Shared fixtures: an Admin, a staff user, and a `Crm` obtained for each.
+"""Shared fixtures: an Admin, a staff user, a volunteer, and a `Crm` obtained for some.
 
 Users get Permissions only through Groups (ADR 0005), so each fixture user joins a Group.
 The Admin joins the Admins Group the way an operator would, through `add_group_member`.
@@ -36,3 +36,12 @@ def staff_user(admin_crm: Crm) -> User:
 @pytest.fixture
 def crm(staff_user: User) -> Crm:
     return Crm(staff_user)
+
+
+@pytest.fixture
+def volunteer_user(admin_crm: Crm) -> User:
+    """A user who can read and write Contacts, but not Sensitive fields and notes."""
+    volunteer = User.objects.create_user(username="volunteer")
+    role = admin_crm.create_role("Volunteer", ["core:contact.read", "core:contact.write"])
+    admin_crm.create_group("Volunteers", role_ids=[role.id], member_ids=[volunteer.id])
+    return volunteer
