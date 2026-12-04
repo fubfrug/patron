@@ -105,3 +105,16 @@ def test_an_admin_creates_a_group_and_changes_its_members(
 def test_a_missing_role_or_group_is_a_404(admin_client: Client) -> None:
     assert admin_client.get("/access/roles/999999/").status_code == 404
     assert admin_client.get("/access/groups/999999/").status_code == 404
+
+
+def test_an_admin_maps_directory_groups_to_a_group(admin_client: Client, admin_crm: Crm) -> None:
+    created = admin_client.post(
+        "/access/groups/new/",
+        {"name": "Staff", "directory_groups": "staff@example.org\n\n  Office Staff  \n"},
+    )
+    group_page = admin_client.get(created.url)
+    admin_client.post(created.url, {"name": "Staff", "directory_groups": ""})
+
+    group = next(group for group in admin_crm.list_groups() if group.name == "Staff")
+    assert "Office Staff\nstaff@example.org</textarea>" in group_page.text
+    assert group.directory_groups == []

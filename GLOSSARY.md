@@ -52,8 +52,16 @@ _Avoid_: Team, department
 A user account whose password Patron itself checks, as opposed to one that signs in through OIDC or LDAP.
 _Avoid_: Native account, password account
 
+**Directory group**:
+A group in an outside directory, such as an OIDC provider or LDAP, that an Admin maps to a Group. Each directory sign-in adds or removes the person from that Group to match.
+_Avoid_: External group, IdP group
+
+**External account**:
+A user account that signs in through an OIDC or LDAP directory. Patron knows it by the directory's issuer and subject, not by its email address.
+_Avoid_: SSO account, federated account
+
 **Invitation**:
-An Admin's offer to one email address to create a Local account, sent as a single-use link that expires.
+An Admin's offer to one email address to create a Local account, or to make a first sign-in through OIDC. It is sent as a single-use link that expires.
 _Avoid_: Invite code, sign-up link
 
 **Two-step sign-in**:

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import psycopg
 
+from patron.core.oidc_settings import provider_settings
 from patron.core.plugin_discovery import (
     discover_plugins,
     feature_plugin_apps,
@@ -123,6 +124,9 @@ EMAIL_HOST_USER = os.environ.get("PATRON_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("PATRON_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("PATRON_EMAIL_USE_TLS", "false").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("PATRON_EMAIL_FROM", "patron@localhost")
+
+# OIDC sign-in, or None when PATRON_OIDC_PROVIDER is not set. A broken setting stops startup.
+OIDC = provider_settings(os.environ)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

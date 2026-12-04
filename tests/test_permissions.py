@@ -85,7 +85,9 @@ def test_leaving_a_group_takes_its_permissions_away(admin_crm: Crm, member: User
     reader = admin_crm.create_role("Reader", [READ])
     group = admin_crm.create_group("Readers", role_ids=[reader.id], member_ids=[member.id])
 
-    admin_crm.update_group(group.id, name="Readers", role_ids=[reader.id], member_ids=[])
+    admin_crm.update_group(
+        group.id, name="Readers", role_ids=[reader.id], member_ids=[], directory_groups=[]
+    )
 
     assert Crm(member).permissions() == frozenset()
 
@@ -203,7 +205,11 @@ def test_without_access_manage_a_user_cannot_change_existing_roles_or_groups(
         )
     with pytest.raises(PermissionDeniedError, match=MANAGE):
         crm.update_group(
-            staff_group.id, name="Staff", role_ids=[admin.id], member_ids=[staff_user.id]
+            staff_group.id,
+            name="Staff",
+            role_ids=[admin.id],
+            member_ids=[staff_user.id],
+            directory_groups=[],
         )
     for read_access in [crm.get_role, crm.get_group]:
         with pytest.raises(PermissionDeniedError, match=MANAGE):

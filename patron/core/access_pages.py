@@ -49,6 +49,18 @@ class GroupForm(forms.Form):
     member_ids = forms.TypedMultipleChoiceField(
         label="Members", coerce=int, widget=forms.CheckboxSelectMultiple, required=False
     )
+    directory_groups = forms.CharField(
+        label="Directory groups",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        help_text=(
+            "One per line, as your sign-in provider names them. When this lists any, each"
+            " sign-in through the provider adds or removes members to match the directory."
+        ),
+    )
+
+    def clean_directory_groups(self) -> list[str]:
+        return self.cleaned_data["directory_groups"].splitlines()
 
     def __init__(self, crm: Crm, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
@@ -166,4 +178,5 @@ def _group_initial(group: Group) -> dict[str, object]:
         "name": group.name,
         "role_ids": [role.id for role in group.roles.all()],
         "member_ids": [user.id for user in group.members.all()],
+        "directory_groups": "\n".join(group.directory_groups),
     }
