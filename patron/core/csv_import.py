@@ -153,6 +153,10 @@ def _check_mapping(
     repeated = [fields[name] for name, count in Counter(mapped).items() if count > 1]
     if repeated:
         raise ValidationError(f"Map each field to one column at most: {', '.join(repeated)}.")
+    unwritable = [name for name in required if name not in fields]
+    if unwritable:
+        names = ", ".join(unwritable)
+        raise ValidationError(f"Every row needs {names}, which you may not write.")
     missing = [fields[name] for name in required if name not in mapped]
     if missing:
         raise ValidationError(f"Map a column to {', '.join(missing)}.")

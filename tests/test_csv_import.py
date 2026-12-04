@@ -230,3 +230,13 @@ def test_a_file_over_the_size_limit_is_refused(admin_crm: Crm) -> None:
 
     with pytest.raises(ValidationError, match="Split the file: an import takes at most 5 MB."):
         admin_crm.dry_run_import("contacts", sheet, ["name"])
+
+
+def test_an_import_whose_required_field_the_actor_may_not_write_is_refused(
+    admin_crm: Crm, importer_crm: Crm
+) -> None:
+    admin_crm.set_field_sensitive("name", sensitive=True)
+    sheet = "Name,Email\nAlice Ng,alice@example.org\n"
+
+    with pytest.raises(ValidationError, match="Every row needs name, which you may not write."):
+        importer_crm.dry_run_import("contacts", sheet, ["", "email"])
