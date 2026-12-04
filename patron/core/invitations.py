@@ -13,9 +13,10 @@ from datetime import timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from patron.core.audit_actor import audited_transaction, user_actor
@@ -65,17 +66,40 @@ def accept_invitation(token: str, password: str) -> User:
         user = User.objects.create(
             username=invitation.email, email=invitation.email, password=password_hash
         )
-        with audited_transaction(user_actor(user)):
-            invitation.accepted_at = timezone.now()
-            invitation.save(update_fields=["accepted_at"])
+        close_invitation(invitation, user)
     return user
 
 
-def _first_open_invitation(invitations: QuerySet[Invitation], token: str) -> Invitation:
+def close_invitation(invitation: Invitation, user: User) -> None:
+    """Mark an invitation used. Its audit row names the new user as the actor."""
+    with audited_transaction(user_actor(user)):
+        invitation.accepted_at = timezone.now()
+        invitation.save(update_fields=["accepted_at"])
+
+
+def normalized_email(email: str) -> str:
+    """Return the form of an address that Invitations and account usernames use."""
+    return email.strip().lower()
+
+
+def refuse_address_unfit_for_account(email: str) -> None:
+    """Refuse an address that has an account, or that is too long to become a username."""
+    username_length = User._meta.get_field("username").max_length
+    if len(email) > username_length:
+        message = f"This address is too long. It must be {username_length} characters or fewer."
+        raise ValidationError({"email": message})
+    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+        raise ValidationError({"email": "This address already has an account."})
+
+
+def open_invitations(invitations: QuerySet[Invitation]) -> QuerySet[Invitation]:
+    """Narrow `invitations` to the ones still open: not accepted and not expired."""
     oldest_open = timezone.now() - INVITATION_LIFETIME
-    invitation = invitations.filter(
-        token_hash=hash_token(token), accepted_at__isnull=True, invited_at__gt=oldest_open
-    ).first()
+    return invitations.filter(accepted_at__isnull=True, invited_at__gt=oldest_open)
+
+
+def _first_open_invitation(invitations: QuerySet[Invitation], token: str) -> Invitation:
+    invitation = open_invitations(invitations).filter(token_hash=hash_token(token)).first()
     if invitation is None:
         raise InvitationNotFoundError
     return invitation

@@ -3,70 +3,20 @@
 {% block content %}
   <h1>{{ contact.heading }}</h1>
   {% if contact.fields.do_not_contact %}<p class="warning">Do not contact</p>{% endif %}
-  <dl>
-    {% if contact.fields.kind %}<dt>Kind</dt><dd>{{ contact.display.kind }}</dd>{% endif %}
-    {% if contact.fields.form_of_address %}<dt>Form of address</dt><dd>{{ contact.fields.form_of_address }}</dd>{% endif %}
-    {% if contact.fields.preferred_name %}<dt>Preferred name</dt><dd>{{ contact.fields.preferred_name }}</dd>{% endif %}
-    {% if contact.fields.preferred_contact_method %}<dt>Preferred contact method</dt><dd>{{ contact.display.preferred_contact_method }}</dd>{% endif %}
-    {% if contact.fields.email %}<dt>Email</dt><dd><a href="mailto:{{ contact.fields.email }}">{{ contact.fields.email }}</a></dd>{% endif %}
-    {% if contact.fields.phone %}<dt>Phone</dt><dd><a href="tel:{{ contact.fields.phone }}">{{ contact.fields.phone }}</a></dd>{% endif %}
-    {% if contact.fields.street_address or contact.fields.city or contact.fields.state or contact.fields.postal_code %}
-      <dt>Mailing address</dt>
-      <dd>{{ contact.fields.street_address|linebreaksbr }}<br>{{ contact.fields.city }} {{ contact.fields.state }} {{ contact.fields.postal_code }}</dd>
-    {% endif %}
-  </dl>
   <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'merge_contacts' contact.id %}">Merge a duplicate</a> · <a href="{% url 'search' %}">Find a Contact</a></p>
-  <h2>Notes</h2>
-  <form method="post" action="{% url 'add_note' contact.id %}">
-    {% csrf_token %}
-    {{ note_form.text.as_field_group }}
-    {% if can_write_sensitive %}{{ note_form.sensitive.as_field_group }}{% endif %}
-    <p><button type="submit">Add note</button></p>
-  </form>
-  {% for note in contact.notes %}
-    <article class="note">
-      <p class="note-meta">{{ note.written_at|date:"M j, Y" }} · {{ note.author.get_full_name|default:note.author.username }}{% if note.is_sensitive %} · Sensitive{% endif %}</p>
-      <p>{{ note.text|linebreaksbr }}</p>
-    </article>
-  {% empty %}
-    <p>No notes yet.</p>
+  {% for section in sections %}
+    <section>
+      <h2>{{ section.title }}</h2>
+      {% for item in section.items %}
+        {% if item.panel_template %}
+          {% include item.panel_template %}
+        {% else %}
+          <dl>
+            <dt>{{ item.label }}</dt>
+            <dd>{% if item.link %}<a href="{{ item.link }}">{{ item.value }}</a>{% else %}{{ item.value|linebreaksbr }}{% endif %}</dd>
+          </dl>
+        {% endif %}
+      {% endfor %}
+    </section>
   {% endfor %}
-
-
-  <h2>Tags</h2>
-  <ul class="chips">
-    {% for tag in tags %}
-      <li>
-        {{ tag }}
-        <form method="post" action="{% url 'remove_tag' contact.id %}" class="inline">
-          {% csrf_token %}
-          <input type="hidden" name="name" value="{{ tag }}">
-          <button type="submit" aria-label="Remove the tag {{ tag }}">Remove</button>
-        </form>
-      </li>
-    {% empty %}
-      <li>No tags</li>
-    {% endfor %}
-  </ul>
-  <form method="post" action="{% url 'add_tag' contact.id %}">
-    {% csrf_token %}
-    {{ tag_form.as_div }}
-    <p><button type="submit">Add tag</button></p>
-  </form>
-
-  <h2>Relationships</h2>
-  <ul class="rows">
-    {% for link in relationships %}
-      <li>
-        <span>{{ link.label }}: <a href="{% url 'contact' link.contact.id %}">{{ link.contact.heading }}</a></span>
-        <form method="post" action="{% url 'remove_relationship' contact.id link.relationship_id %}" class="inline">
-          {% csrf_token %}
-          <button type="submit" aria-label="Remove the relationship with {{ link.contact.heading }}">Remove</button>
-        </form>
-      </li>
-    {% empty %}
-      <li>No relationships</li>
-    {% endfor %}
-  </ul>
-  <p><a href="{% url 'new_relationship' contact.id %}">Add a relationship</a></p>
 {% endblock %}

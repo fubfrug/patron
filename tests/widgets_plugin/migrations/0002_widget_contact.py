@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0015_contact_merges"),
+        ("core", "0001_contacts_and_audit_entries"),
         ("widgets", "0001_widgets"),
     ]
 

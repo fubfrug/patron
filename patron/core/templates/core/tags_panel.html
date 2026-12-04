@@ -1,0 +1,19 @@
+<ul class="chips">
+  {% for tag in tags %}
+    <li>
+      {{ tag }}
+      <form method="post" action="{% url 'remove_tag' contact.id %}" class="inline">
+        {% csrf_token %}
+        <input type="hidden" name="name" value="{{ tag }}">
+        <button type="submit" aria-label="Remove the tag {{ tag }}">Remove</button>
+      </form>
+    </li>
+  {% empty %}
+    <li>No tags</li>
+  {% endfor %}
+</ul>
+<form method="post" action="{% url 'add_tag' contact.id %}">
+  {% csrf_token %}
+  {{ tag_form.as_div }}
+  <p><button type="submit">Add tag</button></p>
+</form>

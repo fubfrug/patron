@@ -27,7 +27,7 @@ DROP TRIGGER contact_merges_audit ON contact_merges;
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0014_relationships"),
+        ("core", "0017_contact_layout"),
     ]
 
     operations = [

@@ -18,6 +18,7 @@ from django.db.models.functions import Lower
 from patron.core import contact_merge, plugin_lifecycle
 from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
+from patron.core.contact_fields import contact_field_names, set_field_values
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
@@ -27,17 +28,16 @@ from patron.core.contact_record import (
     visible_history,
 )
 from patron.core.contact_search import contacts_matching
+from patron.core.contact_setup import ContactSetupOperations
 from patron.core.models import (
     AuditEntry,
     Contact,
     Note,
     Relationship,
     Role,
-    SensitiveField,
     Tag,
 )
 from patron.core.permissions import (
-    ACCESS_MANAGE,
     CONTACT_READ,
     CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
@@ -49,24 +49,6 @@ from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_lifecycle import PluginStatus
 from patron.core.plugin_registry import find_plugin, granting_prefixes
 from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
-
-# The Contact fields staff may set, in the order the pages show them. A new column stays
-# out of reach of staff until it is added here.
-EDITABLE_CONTACT_FIELDS = (
-    "kind",
-    "name",
-    "preferred_name",
-    "form_of_address",
-    "email",
-    "phone",
-    "street_address",
-    "city",
-    "state",
-    "postal_code",
-    "preferred_contact_method",
-    "do_not_contact",
-)
-
 
 # The fields a search result or a Relationship shows of a Contact, when the reader may see them.
 SUMMARY_FIELDS = ("name", "form_of_address", "phone")
@@ -81,7 +63,7 @@ class RelatedContact:
     contact: ContactRecord
 
 
-class Crm(AccessAdministration):
+class Crm(ContactSetupOperations, AccessAdministration):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
@@ -115,7 +97,8 @@ class Crm(AccessAdministration):
 
     def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
         self._require_writable(fields)
-        contact = Contact(**fields)
+        contact = Contact()
+        set_field_values(contact, fields)
         contact.full_clean()
         with audited_transaction(self._audit_actor):
             contact.save()
@@ -128,10 +111,9 @@ class Crm(AccessAdministration):
             contact = find_record(
                 Contact.objects.select_for_update(), contact_id, ContactNotFoundError
             )
-            for field_name, value in changes.items():
-                setattr(contact, field_name, value)
+            changed_columns = set_field_values(contact, changes)
             contact.full_clean()
-            contact.save(update_fields=list(changes))
+            contact.save(update_fields=changed_columns)
         return self._record(contact)
 
     def get_contact(self, contact_id: int) -> ContactRecord:
@@ -147,7 +129,7 @@ class Crm(AccessAdministration):
         """Return the Contact fields the actor may set, in the order the pages show them."""
         self.require(CONTACT_WRITE)
         hidden = self._hidden_fields()
-        return tuple(name for name in EDITABLE_CONTACT_FIELDS if name not in hidden)
+        return tuple(name for name in contact_field_names() if name not in hidden)
 
     def add_note(self, contact_id: int, text: str, *, sensitive: bool = False) -> NoteRecord:
         """Add a note to a Contact, written now by the actor. Older notes stay as they are.
@@ -164,17 +146,6 @@ class Crm(AccessAdministration):
         with audited_transaction(self._audit_actor):
             note.save()
         return NoteRecord.from_note(note)
-
-    def set_field_sensitive(self, field_name: str, *, sensitive: bool) -> None:
-        """Mark a Contact field Sensitive, or Standard again."""
-        self.require(ACCESS_MANAGE)
-        if field_name not in EDITABLE_CONTACT_FIELDS:
-            raise ValidationError({"field_name": f"{field_name} cannot be marked Sensitive."})
-        with audited_transaction(self._audit_actor):
-            if sensitive:
-                SensitiveField.objects.get_or_create(field_name=field_name)
-            else:
-                SensitiveField.objects.filter(field_name=field_name).delete()
 
     def _require_writable(self, fields: Mapping[str, object]) -> None:
         """Check that the actor may write these Contact fields, Sensitive ones included."""
@@ -193,7 +164,7 @@ class Crm(AccessAdministration):
 
     def _record(self, contact: Contact) -> ContactRecord:
         return contact_record(
-            contact, EDITABLE_CONTACT_FIELDS, can_read_sensitive=self.can_read_sensitive()
+            contact, contact_field_names(), can_read_sensitive=self.can_read_sensitive()
         )
 
     def search_contacts(self, query: str) -> list[ContactRecord]:
@@ -394,6 +365,6 @@ def _as_seen_from(
 
 
 def _refuse_uneditable_fields(fields: Mapping[str, object]) -> None:
-    uneditable = set(fields) - set(EDITABLE_CONTACT_FIELDS)
+    uneditable = set(fields) - set(contact_field_names())
     if uneditable:
         raise ValidationError({name: "Staff cannot set this field." for name in uneditable})

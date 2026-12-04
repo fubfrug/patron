@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ kind_label }} layout · Patron{% endblock %}
+{% block content %}
+  <h1>Contact page layout: {{ kind_label }}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Save</button></p>
+  </form>
+  <h2>Items you can place</h2>
+  <dl>
+    {% for item in offered %}
+      <dt><code>{{ item.name }}</code></dt><dd>{{ item.label }}{% if item.panel_template %} (panel){% endif %}</dd>
+    {% endfor %}
+  </dl>
+  <p><a href="{% url 'contact_fields' %}">Contact fields</a></p>
+{% endblock %}
