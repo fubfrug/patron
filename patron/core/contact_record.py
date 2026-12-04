@@ -12,6 +12,7 @@ from datetime import datetime
 
 from django.contrib.auth.models import User
 
+from patron.core.contact_fields import CORE_CONTACT_FIELDS, field_value
 from patron.core.models import AuditEntry, Contact, Note, SensitiveField
 
 
@@ -66,7 +67,7 @@ def contact_record(
         notes = notes.filter(is_sensitive=False)
     return ContactRecord(
         id=contact.id,
-        fields={name: getattr(contact, name) for name in field_names if name not in hidden},
+        fields={name: field_value(contact, name) for name in field_names if name not in hidden},
         notes=tuple(NoteRecord.from_note(note) for note in notes.order_by("-written_at", "-id")),
     )
 
@@ -91,14 +92,40 @@ def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> l
             continue
         if entry.table_name != Contact._meta.db_table:
             continue
-        shown = {
-            name: change for name, change in entry.changes.items() if name not in hidden_fields
-        }
+        shown = _visible_changes(entry.changes, hidden_fields)
         if entry.changes and not shown:
             continue
         entry.changes = shown
         visible.append(entry)
     return visible
+
+
+def _visible_changes(
+    changes: Mapping[str, Mapping[str, object]], hidden_fields: frozenset[str]
+) -> dict[str, Mapping[str, object]]:
+    """Return a Contact entry's column changes without its hidden fields.
+
+    Custom values share one column, so their change loses each hidden custom field's key.
+    If what is left did not change, the column is left out too.
+    """
+    shown = {name: change for name, change in changes.items() if name not in hidden_fields}
+    if "custom_values" not in shown:
+        return shown
+    custom_change = {
+        side: _without(values, hidden_fields) for side, values in shown["custom_values"].items()
+    }
+    if (custom_change["old"] or {}) == (custom_change["new"] or {}):
+        del shown["custom_values"]
+    else:
+        shown["custom_values"] = custom_change
+    return shown
+
+
+def _without(values: object, hidden_fields: frozenset[str]) -> object:
+    """Return a side of a custom values change without its hidden keys. None stays None."""
+    if not isinstance(values, dict):
+        return values
+    return {name: value for name, value in values.items() if name not in hidden_fields}
 
 
 def _sensitive_note_ids(entries: list[AuditEntry]) -> set[int]:
@@ -122,5 +149,9 @@ def _was_ever_sensitive(entry: AuditEntry) -> bool:
 
 
 def _label(field_name: str, value: object) -> object:
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if field_name not in CORE_CONTACT_FIELDS:
+        return value
     choices = dict(Contact._meta.get_field(field_name).flatchoices)
     return choices.get(value, value)

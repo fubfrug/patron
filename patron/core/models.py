@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
+from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -42,6 +43,12 @@ class Contact(models.Model):
         max_length=20, choices=ContactMethod.choices, blank=True
     )
     do_not_contact = models.BooleanField(default=False)
+    custom_values = models.JSONField(
+        default=dict,
+        db_default=models.Value({}, output_field=models.JSONField()),
+        blank=True,
+        help_text="Each custom field's value, keyed by its name.",
+    )
 
     class Meta:
         db_table = "contacts"
@@ -83,6 +90,55 @@ class SensitiveField(models.Model):
 
     def __str__(self) -> str:
         return self.field_name
+
+
+class CustomField(models.Model):
+    """A Contact field an Admin added without code, such as "precinct". It holds text.
+
+    Its `name` is how the rest of Patron refers to it, exactly like a core field's name.
+    """
+
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+        validators=[
+            RegexValidator(
+                r"^[a-z][a-z0-9_]*$",
+                "Use lowercase letters, digits, and underscores, starting with a letter.",
+            )
+        ],
+    )
+    label = models.CharField(max_length=100)
+
+    class Meta:
+        db_table = "custom_fields"
+
+    def __str__(self) -> str:
+        return self.label
+
+
+class LayoutSection(models.Model):
+    """One named section of the Contact page for one Contact kind, with its items in order.
+
+    An item is a field or a panel, named as the layout's catalog of offered items names it.
+    The layout decides where an item sits; Permissions still decide who sees it.
+    """
+
+    contact_kind = models.CharField(max_length=20, choices=Contact.Kind.choices)
+    position = models.PositiveIntegerField()
+    title = models.CharField(max_length=100)
+    item_names = ArrayField(models.CharField(max_length=100), default=list, blank=True)
+
+    class Meta:
+        db_table = "layout_sections"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["contact_kind", "position"], name="uniq_layout_sections_kind_position"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.title
 
 
 class AuditEntry(models.Model):

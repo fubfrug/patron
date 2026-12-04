@@ -4,7 +4,7 @@
   <p>Patron is running.</p>
   {% if user.is_authenticated %}
     <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
-    <p><a href="{% url 'roles' %}">Roles</a> · <a href="{% url 'groups' %}">Groups</a></p>
+    <p><a href="{% url 'roles' %}">Roles</a> · <a href="{% url 'groups' %}">Groups</a> · <a href="{% url 'contact_fields' %}">Contact fields</a></p>
   {% else %}
     <p><a href="{% url 'login' %}">Sign in</a></p>
   {% endif %}

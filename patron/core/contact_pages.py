@@ -13,13 +13,31 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from patron.core.contact_fields import (
+    CORE_CONTACT_FIELDS,
+    CUSTOM_VALUE_MAX_LENGTH,
+    custom_field_labels,
+)
+from patron.core.contact_layout import arrange
 from patron.core.crm import Crm
 from patron.core.models import Contact
 
 
 def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
-    """Return a form for the Contact fields the actor may write. `Crm` does the write."""
-    return forms.modelform_factory(Contact, fields=crm.writable_contact_fields())
+    """Return a form for the Contact fields the actor may write. `Crm` does the write.
+
+    The core fields come from the model. Each custom field is a text box after them.
+    """
+    writable = crm.writable_contact_fields()
+    core_form = forms.modelform_factory(
+        Contact, fields=[name for name in writable if name in CORE_CONTACT_FIELDS]
+    )
+    custom_boxes = {
+        name: forms.CharField(label=label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
+        for name, label in custom_field_labels().items()
+        if name in writable
+    }
+    return type("ContactForm", (core_form,), custom_boxes)
 
 
 class NoteForm(forms.Form):
@@ -69,8 +87,12 @@ def add_note_page(request: HttpRequest, contact_id: int) -> HttpResponse:
 def _render_contact(
     request: HttpRequest, crm: Crm, contact_id: int, form: NoteForm
 ) -> HttpResponse:
+    contact = crm.get_contact(contact_id)
+    # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
+    kind = contact.fields.get("kind", Contact.Kind.PERSON)
     context = {
-        "contact": crm.get_contact(contact_id),
+        "contact": contact,
+        "sections": arrange(contact, crm.contact_layout(kind)),
         "note_form": form,
         "can_write_sensitive": crm.can_read_sensitive(),
     }

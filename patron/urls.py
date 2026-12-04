@@ -20,6 +20,11 @@ from patron.core.contact_pages import (
     edit_contact_page,
     new_contact_page,
 )
+from patron.core.contact_setup_pages import (
+    contact_fields_page,
+    contact_layout_page,
+    sensitive_fields_page,
+)
 from patron.home_page import home_page
 
 urlpatterns = [
@@ -36,4 +41,7 @@ urlpatterns = [
     path("access/groups/", groups_page, name="groups"),
     path("access/groups/new/", new_group_page, name="new_group"),
     path("access/groups/<int:group_id>/", group_page, name="group"),
+    path("setup/fields/", contact_fields_page, name="contact_fields"),
+    path("setup/fields/sensitive/", sensitive_fields_page, name="sensitive_fields"),
+    path("setup/layout/<str:kind>/", contact_layout_page, name="contact_layout"),
 ]
