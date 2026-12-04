@@ -11,7 +11,7 @@ from collections.abc import Callable, Collection, Mapping
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from django.http import Http404
 from django.utils import timezone
 
@@ -23,7 +23,12 @@ from patron.core.contact_record import (
     hidden_field_names,
     visible_history,
 )
-from patron.core.invitations import new_token, send_invitation_email
+from patron.core.invitations import (
+    new_token,
+    normalized_email,
+    refuse_address_unfit_for_account,
+    send_invitation_email,
+)
 from patron.core.models import (
     AuditEntry,
     Contact,
@@ -255,7 +260,7 @@ class Crm:
         name: str,
         role_ids: Collection[int],
         member_ids: Collection[int],
-        directory_groups: Collection[str] = (),
+        directory_groups: Collection[str],
     ) -> Group:
         """Rename a Group and replace its Roles, members, and directory groups."""
         self.require(ACCESS_MANAGE)
@@ -283,8 +288,8 @@ class Crm:
         into the full URL the email shows. If the email can't be sent, nothing is saved.
         """
         self.require(ACCESS_MANAGE)
-        email = email.strip().lower()
-        _refuse_address_unfit_for_account(email)
+        email = normalized_email(email)
+        refuse_address_unfit_for_account(email)
         token, token_hash = new_token()
         with audited_transaction(self._audit_actor):
             invitation = Invitation.objects.select_for_update().filter(
@@ -297,16 +302,6 @@ class Crm:
             invitation.save()
             send_invitation_email(email, link_for(token))
         return invitation
-
-
-def _refuse_address_unfit_for_account(email: str) -> None:
-    """Refuse an address that has an account, or that is too long to become a username."""
-    username_length = User._meta.get_field("username").max_length
-    if len(email) > username_length:
-        message = f"This address is too long. It must be {username_length} characters or fewer."
-        raise ValidationError({"email": message})
-    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
-        raise ValidationError({"email": "This address already has an account."})
 
 
 def _find[Record: Contact | Role | Group](

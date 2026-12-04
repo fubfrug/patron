@@ -8,10 +8,10 @@ repeated wrong guesses.
 
 from __future__ import annotations
 
-import os
 from base64 import b32encode
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
@@ -26,10 +26,10 @@ from django_otp import user_has_device
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from patron.core.crm import Crm
-from patron.core.oidc_provider import provider_settings
 
-# The session key that holds who passed the password step and where they were going.
-PASSWORD_STEP_KEY = "patron_two_step_password_passed"
+# The session key that holds who passed the first step (password or OIDC) and where they were
+# going.
+FIRST_STEP_KEY = "patron_two_step_password_passed"
 
 WRONG_CODE = "That code is not right. Enter the current code from your authenticator app."
 TOO_MANY_WRONG_CODES = "Too many wrong codes. Wait a minute, then enter the current code."
@@ -54,8 +54,8 @@ class SignInView(LoginView):
     """
 
     def get_context_data(self, **kwargs: object) -> dict[str, object]:
-        oidc = provider_settings(os.environ)
-        return {**super().get_context_data(**kwargs), "oidc_name": oidc and oidc.name}
+        oidc_name = settings.OIDC.name if settings.OIDC else None
+        return {**super().get_context_data(**kwargs), "oidc_name": oidc_name}
 
     def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         user = form.get_user()
@@ -69,7 +69,7 @@ def begin_code_step(request: HttpRequest, user: User, backend: str, next_url: st
 
     The first step is the password or a directory sign-in such as OIDC.
     """
-    request.session[PASSWORD_STEP_KEY] = {
+    request.session[FIRST_STEP_KEY] = {
         "user_id": user.pk,
         "session_auth_hash": user.get_session_auth_hash(),
         "backend": backend,
@@ -80,14 +80,14 @@ def begin_code_step(request: HttpRequest, user: User, backend: str, next_url: st
 
 def sign_in_code_page(request: HttpRequest) -> HttpResponse:
     """The code step. Without a passed password step, it sends the user back to sign in."""
-    passed = request.session.pop(PASSWORD_STEP_KEY, None)
+    passed = request.session.pop(FIRST_STEP_KEY, None)
     device = _password_step_device(passed)
     if device is None:
         return redirect("login")
     form = CodeForm(request.POST or None)
     device = verify_code(form, device)
     if device is None:
-        request.session[PASSWORD_STEP_KEY] = passed
+        request.session[FIRST_STEP_KEY] = passed
         return render(request, "registration/sign_in_code.html", {"form": form})
     login(request, device.user, backend=passed["backend"])
     mark_session_verified(request, device)

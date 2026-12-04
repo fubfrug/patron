@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from patron.core.oidc_settings import provider_settings
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ["PATRON_SECRET_KEY"]
@@ -88,9 +90,8 @@ EMAIL_HOST_PASSWORD = os.environ.get("PATRON_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("PATRON_EMAIL_USE_TLS", "false").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("PATRON_EMAIL_FROM", "patron@localhost")
 
-# OIDC sign-in. With PATRON_OIDC_REQUIRE_MFA set, a sign-in fails unless the provider reports
-# multi-factor authentication.
-OIDC_REQUIRE_MFA = os.environ.get("PATRON_OIDC_REQUIRE_MFA", "false").lower() == "true"
+# OIDC sign-in, or None when PATRON_OIDC_PROVIDER is not set. A broken setting stops startup.
+OIDC = provider_settings(os.environ)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

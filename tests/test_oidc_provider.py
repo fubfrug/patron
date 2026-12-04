@@ -8,11 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from django.apps import apps
-from django.core.exceptions import ImproperlyConfigured
 
 from patron.core.external_identity import ExternalIdentity, SignInRefusedError
-from patron.core.oidc_provider import OidcProvider, OidcSettings, provider_settings
+from patron.core.oidc_provider import OidcProvider
+from patron.core.oidc_settings import OidcSettings, provider_settings
 
 ISSUER = "https://idp.example.org"
 CLIENT_ID = "patron-client"
@@ -87,7 +86,7 @@ def test_a_valid_id_token_becomes_an_external_identity() -> None:
     assert identity_for(id_token()) == ExternalIdentity(
         issuer=ISSUER,
         subject="subject-1",
-        email="ana@example.org",
+        email="Ana@Example.org",
         email_verified=True,
         directory_groups=frozenset({"staff", "volunteers"}),
         mfa=False,
@@ -205,7 +204,7 @@ def test_the_microsoft_preset_pins_the_tenant_and_reads_the_sign_in_name() -> No
     identity = provider.identity_for("code", REDIRECT_URI, NONCE, "verifier")
 
     assert settings.name == "Microsoft"
-    assert identity.email == "ana@org.org"
+    assert identity.email == "Ana@Org.org"
     assert identity.email_verified
 
 
@@ -235,8 +234,10 @@ def test_an_incomplete_setting_stops_with_a_clear_message(environment: dict[str,
         provider_settings(environment)
 
 
-def test_a_broken_oidc_setting_stops_patron_from_starting(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATRON_OIDC_PROVIDER", "okta")
+def test_the_mfa_requirement_is_a_setting() -> None:
+    assert generic_settings(PATRON_OIDC_REQUIRE_MFA="true").require_mfa
+    assert not generic_settings().require_mfa
 
-    with pytest.raises(ImproperlyConfigured, match="PATRON_OIDC_PROVIDER"):
-        apps.get_app_config("core").ready()
+
+def test_the_client_secret_stays_out_of_the_settings_repr() -> None:
+    assert "client-secret" not in repr(generic_settings())

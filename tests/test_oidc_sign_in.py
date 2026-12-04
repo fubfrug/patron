@@ -16,6 +16,7 @@ from patron.core import invitations, oidc_pages
 from patron.core.crm import Crm
 from patron.core.external_identity import ExternalIdentity
 from patron.core.models import AuditEntry, Group
+from patron.core.oidc_settings import OidcSettings
 from patron.core.permissions import CONTACT_WRITE
 
 ISSUER = "https://idp.example.org"
@@ -54,8 +55,14 @@ def identity(email: str = "ana@example.org", **changes: object) -> ExternalIdent
     return replace(base, **changes)
 
 
+OIDC_SETTINGS = OidcSettings(
+    name="Example", issuer=ISSUER, client_id="patron-client", client_secret="client-secret"
+)
+
+
 @pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> FakeOidcProvider:
+def provider(monkeypatch: pytest.MonkeyPatch, settings: object) -> FakeOidcProvider:
+    settings.OIDC = OIDC_SETTINGS
     fake = FakeOidcProvider(identity())
     monkeypatch.setattr(oidc_pages, "configured_provider", lambda: fake)
     return fake
@@ -235,7 +242,7 @@ def test_an_address_with_a_local_account_cannot_take_it_over(
 def test_with_the_mfa_setting_on_a_sign_in_without_the_mfa_claim_fails(
     client: Client, provider: FakeOidcProvider, mapped_group: Group, settings: object
 ) -> None:
-    settings.OIDC_REQUIRE_MFA = True
+    settings.OIDC = replace(OIDC_SETTINGS, require_mfa=True)
 
     response = sign_in(client, provider, identity(directory_groups=frozenset({"staff"})))
 
@@ -247,7 +254,7 @@ def test_with_the_mfa_setting_on_a_sign_in_without_the_mfa_claim_fails(
 def test_with_the_mfa_setting_on_a_sign_in_with_the_mfa_claim_succeeds(
     client: Client, provider: FakeOidcProvider, mapped_group: Group, settings: object
 ) -> None:
-    settings.OIDC_REQUIRE_MFA = True
+    settings.OIDC = replace(OIDC_SETTINGS, require_mfa=True)
 
     signing_in = identity(directory_groups=frozenset({"staff"}), mfa=True)
     response = sign_in(client, provider, signing_in)
@@ -294,10 +301,9 @@ def test_without_oidc_configured_the_pages_do_not_exist(client: Client, db: None
 
 
 def test_the_sign_in_page_offers_the_configured_provider(
-    client: Client, db: None, monkeypatch: pytest.MonkeyPatch
+    client: Client, db: None, settings: object
 ) -> None:
-    monkeypatch.setenv("PATRON_OIDC_PROVIDER", "google")
-    monkeypatch.setenv("PATRON_OIDC_CLIENT_ID", "patron-client")
+    settings.OIDC = replace(OIDC_SETTINGS, name="Google")
 
     page = client.get("/accounts/login/", {"next": "/contacts/new/"})
 

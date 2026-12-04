@@ -13,13 +13,13 @@ import secrets
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.models import User
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django_otp import user_has_device
 
 from patron.core.external_identity import SignInRefusedError, sign_in_external
-from patron.core.oidc_provider import configured_provider
+from patron.core.oidc_provider import OidcProvider, configured_provider
 from patron.core.two_step_pages import begin_code_step
 
 # The session key that holds one sign-in attempt between the two pages.
@@ -36,7 +36,7 @@ MFA_MISSING = (
 
 
 def start_page(request: HttpRequest) -> HttpResponse:
-    provider = configured_provider()
+    provider = _provider()
     attempt = {
         "state": secrets.token_urlsafe(32),
         "nonce": secrets.token_urlsafe(32),
@@ -66,7 +66,7 @@ def callback_page(request: HttpRequest) -> HttpResponse:
 
 
 def _signed_in_user(request: HttpRequest) -> User:
-    provider = configured_provider()
+    provider = _provider()
     attempt = request.session.pop(ATTEMPT_KEY, None)
     if attempt is None or request.GET.get("state") != attempt["state"]:
         raise SignInRefusedError("This sign-in expired or did not start here. Try again.")
@@ -78,9 +78,16 @@ def _signed_in_user(request: HttpRequest) -> User:
         attempt["nonce"],
         attempt["code_verifier"],
     )
-    if settings.OIDC_REQUIRE_MFA and not identity.mfa:
+    if settings.OIDC.require_mfa and not identity.mfa:
         raise SignInRefusedError(MFA_MISSING)
     return sign_in_external(identity)
+
+
+def _provider() -> OidcProvider:
+    provider = configured_provider()
+    if provider is None:
+        raise Http404("OIDC sign-in is not set up.")
+    return provider
 
 
 def _callback_url(request: HttpRequest) -> str:

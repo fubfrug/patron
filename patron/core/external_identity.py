@@ -14,13 +14,17 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
-from django.utils import timezone
 
 from patron.core.audit_actor import DIRECTORY_ACTOR, audited_transaction, user_actor
-from patron.core.invitations import open_invitations
+from patron.core.invitations import (
+    close_invitation,
+    normalized_email,
+    open_invitations,
+    refuse_address_unfit_for_account,
+)
 from patron.core.models import ExternalAccount, Group, Invitation
 
 NOT_ADMITTED = (
@@ -83,7 +87,7 @@ def map_directory_groups(user: User, directory_groups: Collection[str]) -> list[
 
 
 def _groups_mapping(directory_groups: Collection[str]) -> QuerySet[Group]:
-    return Group.objects.filter(directory_groups__overlap=sorted(directory_groups))
+    return Group.objects.filter(directory_groups__overlap=list(directory_groups))
 
 
 def _existing_account(identity: ExternalIdentity) -> ExternalAccount | None:
@@ -93,17 +97,18 @@ def _existing_account(identity: ExternalIdentity) -> ExternalAccount | None:
 
 def _admit_new_account(identity: ExternalIdentity) -> ExternalAccount:
     """Create the user for a first sign-in, if a mapped group or an Invitation admits them."""
-    email = identity.email.strip().lower()
+    email = normalized_email(identity.email)
     invitation = None
     if not _groups_mapping(identity.directory_groups).exists():
         invitation = _open_invitation(identity, email)
-    if User.objects.filter(username__iexact=email).exists():
-        raise SignInRefusedError("An account with this address already exists.")
+    try:
+        refuse_address_unfit_for_account(email)
+    except ValidationError as error:
+        raise SignInRefusedError(" ".join(error.messages)) from error
     user = User.objects.create_user(username=email, email=email)
+    if invitation is not None:
+        close_invitation(invitation, user)
     with audited_transaction(user_actor(user)):
-        if invitation is not None:
-            invitation.accepted_at = timezone.now()
-            invitation.save(update_fields=["accepted_at"])
         return ExternalAccount.objects.create(
             user=user,
             issuer=identity.issuer,
