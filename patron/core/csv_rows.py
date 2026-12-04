@@ -56,11 +56,8 @@ def read_csv(text: str) -> CsvFile:
 
 def _problem(cells: list[str], header_width: int) -> str:
     if len(cells) != header_width:
-        return f"The row has {_cell_count(len(cells))}, but the header has {header_width}."
+        cell_count = "1 cell" if len(cells) == 1 else f"{len(cells)} cells"
+        return f"The row has {cell_count}, but the header has {header_width}."
     if any(NUL in cell for cell in cells):
         return "The row holds a NUL character, which a CSV file must not contain."
     return ""
-
-
-def _cell_count(count: int) -> str:
-    return "1 cell" if count == 1 else f"{count} cells"

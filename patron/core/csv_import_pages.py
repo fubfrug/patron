@@ -16,8 +16,10 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from patron.core.crm import Crm
+from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.csv_import import ImportReport
 from patron.core.csv_rows import read_csv
+from patron.core.permissions import CONTACT_IMPORT, PermissionDeniedError
 
 # Where the pending import waits between steps: its target, file text, and mapping.
 SESSION_KEY = "csv_import"
@@ -37,12 +39,12 @@ class UploadForm(forms.Form):
         self.fields["target"].choices = list(targets.items())
 
     def clean_file(self) -> str:
-        """Return the file's text. Excel and Google Sheets both save UTF-8, often with a BOM."""
+        """Return the file's text. Excel and Google Sheets both save UTF-8."""
         upload = self.cleaned_data["file"]
         if upload.size > MAX_FILE_BYTES:
             raise ValidationError("Split the file: an import takes at most 5 MB.")
         try:
-            return upload.read().decode("utf-8-sig")
+            return upload.read().decode("utf-8")
         except UnicodeDecodeError as error:
             raise ValidationError("Save the file as CSV in UTF-8, then upload it again.") from error
 
@@ -70,6 +72,8 @@ def upload_page(request: HttpRequest) -> HttpResponse:
     """Take the file, then ask how its columns map to fields."""
     crm = Crm(request.user)
     targets = {target.name: target.label for target in crm.import_targets()}
+    if not targets:
+        raise PermissionDeniedError(CONTACT_IMPORT)
     form = UploadForm(targets, request.POST or None, request.FILES or None)
     if not form.is_valid():
         return render(request, "core/csv_import_upload.html", {"form": form})
@@ -92,12 +96,10 @@ def dry_run_page(request: HttpRequest) -> HttpResponse:
         return redirect("csv_import")
     crm = Crm(request.user)
     form = _mapping_form(crm, pending, request.POST)
-    if not form.is_valid():
-        return _render_mapping(request, form)
-    try:
-        report = crm.dry_run_import(pending["target"], pending["text"], form.mapping())
-    except ValidationError as error:
-        form.add_error(None, error)
+    report = save_or_add_errors(
+        form, lambda data: crm.dry_run_import(pending["target"], pending["text"], form.mapping())
+    )
+    if report is None:
         return _render_mapping(request, form)
     request.session[SESSION_KEY] = {**pending, "mapping": form.mapping()}
     return _render_report(request, report, confirmed=False)
@@ -118,7 +120,11 @@ def confirm_page(request: HttpRequest) -> HttpResponse:
     try:
         report = crm.confirm_import(pending["target"], pending["text"], pending["mapping"])
     except ValidationError as error:
-        return _render_mapping(request, _mapping_form(crm, pending), error.messages)
+        columns = {f"column_{index}": name for index, name in enumerate(pending["mapping"])}
+        form = _mapping_form(crm, pending, columns)
+        form.is_valid()
+        form.add_error(None, error)
+        return _render_mapping(request, form)
     del request.session[SESSION_KEY]
     return _render_report(request, report, confirmed=True)
 
@@ -128,11 +134,8 @@ def _mapping_form(crm: Crm, pending: dict[str, str], data: object = None) -> Map
     return MappingForm(header, crm.import_fields(pending["target"]), data)
 
 
-def _render_mapping(
-    request: HttpRequest, form: MappingForm, errors: list[str] | None = None
-) -> HttpResponse:
-    context = {"form": form, "errors": errors or []}
-    return render(request, "core/csv_import_mapping.html", context)
+def _render_mapping(request: HttpRequest, form: MappingForm) -> HttpResponse:
+    return render(request, "core/csv_import_mapping.html", {"form": form})
 
 
 def _render_report(request: HttpRequest, report: ImportReport, *, confirmed: bool) -> HttpResponse:

@@ -13,16 +13,15 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import transaction
 
 from patron.core.contact_matching import MatchOutcome, SuggestedMatchRecord
 from patron.core.contact_record import ContactRecord
-from patron.core.csv_rows import CsvFile, read_csv
+from patron.core.csv_rows import CsvFile, CsvRow, read_csv
 from patron.core.import_targets import ImportTarget, offered_target, offered_targets
-from patron.core.permissions import CONTACT_IMPORT
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -61,18 +60,20 @@ class ImportReport:
 class ImportOperations:
     """Operations that bring the rows of a CSV file in through an import target."""
 
-    # `Crm` supplies these two.
+    # `Crm` supplies these three.
     require: Callable[[str], None]
-    suggested_matches: Callable[[], list[SuggestedMatchRecord]]
+    permissions: Callable[[], frozenset[str]]
+    suggested_matches: Callable[..., list[SuggestedMatchRecord]]
 
     def import_targets(self) -> list[ImportTarget]:
-        self.require(CONTACT_IMPORT)
-        return offered_targets()
+        """Return the offered targets whose Permission the actor holds."""
+        held = self.permissions()
+        return [target for target in offered_targets() if target.permission in held]
 
     def import_fields(self, target: str) -> dict[str, str]:
         """Return each field a column may map to, with its label, in the order pages show them."""
-        self.require(CONTACT_IMPORT)
-        return offered_target(target).fields(self._as_crm())
+        import_target = self._permitted_target(target)
+        return import_target.fields(cast("Crm", self))
 
     def dry_run_import(self, target: str, text: str, mapping: Sequence[str]) -> ImportReport:
         """Show what importing the CSV text would do, and write nothing.
@@ -83,9 +84,9 @@ class ImportOperations:
         Raises:
             ValidationError: the file is empty, or the mapping cannot work.
         """
-        self.require(CONTACT_IMPORT)
+        import_target = self._permitted_target(target)
         with transaction.atomic():
-            report = self._import(target, text, mapping)
+            report = self._import(import_target, text, mapping)
             transaction.set_rollback(True)
         return report
 
@@ -95,44 +96,47 @@ class ImportOperations:
         Every row goes in one transaction, so a crash part way leaves nothing half imported.
         That transaction holds the matching lock, so other matching waits until it ends.
         """
-        self.require(CONTACT_IMPORT)
+        import_target = self._permitted_target(target)
         with transaction.atomic():
-            return self._import(target, text, mapping)
+            return self._import(import_target, text, mapping)
 
-    def _import(self, target_name: str, text: str, mapping: Sequence[str]) -> ImportReport:
-        target = offered_target(target_name)
+    def _permitted_target(self, name: str) -> ImportTarget:
+        """Find the offered target, and check that the actor holds its Permission."""
+        target = offered_target(name)
+        self.require(target.permission)
+        return target
+
+    def _import(self, target: ImportTarget, text: str, mapping: Sequence[str]) -> ImportReport:
+        crm = cast("Crm", self)
         csv_file = read_csv(text)
-        _check_mapping(csv_file, mapping, target.fields(self._as_crm()), target.required_fields)
+        _check_mapping(csv_file, mapping, target.fields(crm), target.required_fields)
         imported, failed = [], []
         for row in csv_file.rows:
-            if row.problem:
-                failed.append(FailedRow(row.line, row.problem))
-                continue
-            values = {
-                name: value
-                for name, value in zip(mapping, row.cells, strict=True)
-                if name and value
-            }
-            try:
-                # A savepoint per row, so a row that fails in the database spoils no other.
-                with transaction.atomic():
-                    result = target.import_row(self._as_crm(), values)
-            except ValidationError as error:
-                failed.append(FailedRow(row.line, _reason(error)))
-                continue
-            imported.append(ImportedRow(row.line, result.contact, result.outcome))
+            result = _import_row(crm, target, mapping, row)
+            (imported if isinstance(result, ImportedRow) else failed).append(result)
         return self._report(imported, failed)
 
     def _report(self, imported: list[ImportedRow], failed: list[FailedRow]) -> ImportReport:
         new_contacts = [row for row in imported if row.outcome != MatchOutcome.MATCHED]
         matched_contacts = [row for row in imported if row.outcome == MatchOutcome.MATCHED]
-        new_ids = {row.contact.id for row in new_contacts}
-        matches = [match for match in self.suggested_matches() if match.contact.id in new_ids]
+        new_ids = [row.contact.id for row in new_contacts]
+        matches = self.suggested_matches(contact_ids=new_ids)
         return ImportReport(new_contacts, matched_contacts, matches, failed)
 
-    def _as_crm(self) -> Crm:
-        """This object, typed as the `Crm` it is mixed into, for the import target to use."""
-        return self  # type: ignore[return-value]
+
+def _import_row(
+    crm: Crm, target: ImportTarget, mapping: Sequence[str], row: CsvRow
+) -> ImportedRow | FailedRow:
+    """Import one row in its own savepoint, so a row that fails spoils no other."""
+    if row.problem:
+        return FailedRow(row.line, row.problem)
+    values = {name: value for name, value in zip(mapping, row.cells, strict=True) if name and value}
+    try:
+        with transaction.atomic():
+            result = target.import_row(crm, values)
+    except ValidationError as error:
+        return FailedRow(row.line, _reason(error))
+    return ImportedRow(row.line, result.contact, result.outcome)
 
 
 def _check_mapping(

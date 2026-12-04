@@ -3,7 +3,6 @@
 {% block content %}
   <h1>Map the columns</h1>
   <p>Choose the field each column fills, or skip the column. A Contact whose row gives no kind is a person. A row whose email matches one existing Contact is matched to that Contact and leaves it unchanged.</p>
-  {% for error in errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
   <form method="post" action="{% url 'csv_import_dry_run' %}">
     {% csrf_token %}
     {{ form.as_div }}

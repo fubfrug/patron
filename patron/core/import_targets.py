@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from patron.core.contact_layout import offered_items
 from patron.core.contact_matching import MatchResult
 from patron.core.models import Contact
-from patron.core.permissions import CORE_PLUGIN
+from patron.core.permissions import CONTACT_IMPORT, CORE_PLUGIN
 from patron.core.plugin_registry import granting_prefixes
 from patron.core.record_lookup import NotFoundError
 
@@ -33,6 +33,7 @@ class ImportTarget:
     """One kind of record an import can bring in.
 
     Attributes:
+        permission: The Permission an actor needs to import this target.
         fields: The fields the actor may import, each with the label the pages show, in order.
         required_fields: The fields some column must map to before the import can start.
         import_row: Imports one row's non-blank values, keyed by field name.
@@ -40,6 +41,7 @@ class ImportTarget:
 
     name: str
     label: str
+    permission: str
     fields: Callable[[Crm], dict[str, str]]
     required_fields: tuple[str, ...]
     import_row: Callable[[Crm, Mapping[str, str]], MatchResult]
@@ -81,6 +83,7 @@ def _import_contact(crm: Crm, values: Mapping[str, str]) -> MatchResult:
 CONTACTS = ImportTarget(
     name="contacts",
     label="Contacts",
+    permission=CONTACT_IMPORT,
     fields=_contact_fields,
     required_fields=("name",),
     import_row=_import_contact,

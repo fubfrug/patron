@@ -7,7 +7,7 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from django.contrib.auth.models import User
@@ -144,11 +144,18 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
         outcome = MatchOutcome.SUGGESTED if found.suggested else MatchOutcome.CREATED
         return MatchResult(self._record(contact), outcome)
 
-    def suggested_matches(self) -> list[SuggestedMatchRecord]:
-        """Return the Suggested matches waiting for staff, oldest first."""
+    def suggested_matches(
+        self, *, contact_ids: Collection[int] | None = None
+    ) -> list[SuggestedMatchRecord]:
+        """Return the Suggested matches waiting for staff, oldest first.
+
+        Given `contact_ids`, return only the matches whose newer Contact is one of them.
+        """
         self.require(CONTACT_READ)
         hidden = self._hidden_fields()
         matches = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
+        if contact_ids is not None:
+            matches = matches.filter(contact_id__in=contact_ids)
         matches = matches.select_related("contact", "matched_contact").order_by(
             "suggested_at", "id"
         )
