@@ -5,7 +5,8 @@ enters a code. For a signed-in user whose session is not verified:
 
 - If the user has two-step sign-in, the session never passed the code step, so it signs the
   user out. This covers sessions that began before the user turned two-step sign-in on.
-- If a Role the user holds requires two-step sign-in, it sends them to set it up first.
+- If the user must have two-step sign-in, because they have an LDAP account or a Role they
+  hold requires it, it sends them to set it up first.
 """
 
 from __future__ import annotations

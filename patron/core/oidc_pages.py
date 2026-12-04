@@ -11,23 +11,17 @@ import hashlib
 import secrets
 
 from django.conf import settings
-from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django_otp import user_has_device
 
 from patron.core.external_identity import SignInRefusedError, sign_in_external
 from patron.core.oidc_provider import OidcProvider, configured_provider
-from patron.core.two_step_pages import begin_code_step
+from patron.core.two_step_pages import finish_directory_sign_in
 
 # The session key that holds one sign-in attempt between the two pages.
 ATTEMPT_KEY = "patron_oidc_attempt"
-
-# The provider already checked who the person is, so the session needs only a backend that
-# loads the user by id on later requests.
-MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
 
 MFA_MISSING = (
     "Patron requires multi-factor authentication at your sign-in provider, and the provider"
@@ -59,10 +53,7 @@ def callback_page(request: HttpRequest) -> HttpResponse:
     except SignInRefusedError as refusal:
         context = {"reason": refusal.args[0]}
         return render(request, "registration/sign_in_refused.html", context, status=403)
-    if user_has_device(user):
-        return begin_code_step(request, user, MODEL_BACKEND, reverse("home"))
-    login(request, user, backend=MODEL_BACKEND)
-    return redirect("home")
+    return finish_directory_sign_in(request, user, reverse("home"))
 
 
 def _signed_in_user(request: HttpRequest) -> User:
