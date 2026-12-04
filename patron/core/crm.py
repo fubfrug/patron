@@ -102,32 +102,37 @@ class Crm(ContactSetupOperations, AccessAdministration):
             raise PermissionDeniedError(permission)
 
     def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+        contact = self._valid_new_contact(fields)
+        with audited_transaction(self._audit_actor):
+            contact.save()
+        return self._record(contact)
+
+    def _valid_new_contact(self, fields: Mapping[str, object]) -> Contact:
+        """Check the Permissions and the values for a new Contact, and build it unsaved."""
         self._require_writable(fields)
         contact = Contact()
         set_field_values(contact, fields)
         contact.full_clean()
-        with audited_transaction(self._audit_actor):
-            contact.save()
-        return self._record(contact)
+        return contact
 
     def find_or_suggest(self, fields: Mapping[str, object]) -> MatchResult:
         """Return the Contact these details belong to, creating one when none clearly does.
 
         See `contact_matching` for the rules. A new Contact that resembles existing ones comes
         back with outcome suggested, and staff then confirm or reject each Suggested match.
+        The details are validated as a new Contact's would be, even when they match.
         """
         self.require(CONTACT_READ)
-        self._require_writable(fields)
+        contact = self._valid_new_contact(fields)
         with audited_transaction(self._audit_actor):
             contact_matching.lock_matching()
             found = contact_matching.candidates(fields)
             if found.matched is not None:
                 return MatchResult(self._record(found.matched), MatchOutcome.MATCHED)
-            contact = self.create_contact(fields)
+            contact.save()
             contact_matching.suggest(contact.id, found.suggested)
-        if found.suggested:
-            return MatchResult(contact, MatchOutcome.SUGGESTED)
-        return MatchResult(contact, MatchOutcome.CREATED)
+        outcome = MatchOutcome.SUGGESTED if found.suggested else MatchOutcome.CREATED
+        return MatchResult(self._record(contact), outcome)
 
     def suggested_matches(self) -> list[SuggestedMatchRecord]:
         """Return the Suggested matches waiting for staff, oldest first."""
@@ -156,14 +161,10 @@ class Crm(ContactSetupOperations, AccessAdministration):
         self.require(CONTACT_WRITE)
         pending = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
         with audited_transaction(self._audit_actor):
-            match = find_record(pending, match_id, NotFoundError)
-            # Lock the Contacts before the match, in the order a merge does, so the two can't
-            # deadlock. A merge may have moved the match meanwhile, so it must still name them.
-            _lock_contacts(match.contact_id, match.matched_contact_id)
-            still_pending = pending.select_for_update().filter(
-                contact_id=match.contact_id, matched_contact_id=match.matched_contact_id
-            )
-            match = find_record(still_pending, match_id, NotFoundError)
+            # Every merge takes the matching lock first, so while this transaction holds it,
+            # no merge can move or delete the match.
+            contact_matching.lock_matching()
+            match = find_record(pending.select_for_update(), match_id, NotFoundError)
             if confirm:
                 self.merge_contacts(match.matched_contact_id, match.contact_id)
                 return
@@ -333,6 +334,7 @@ class Crm(ContactSetupOperations, AccessAdministration):
         if kept_id == absorbed_id:
             raise ValidationError("Choose two different Contacts to merge.")
         with audited_transaction(self._audit_actor):
+            contact_matching.lock_matching()
             _lock_contacts(kept_id, absorbed_id)
             contact_merge.move_records(kept_id, absorbed_id)
 

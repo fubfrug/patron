@@ -22,8 +22,9 @@ from patron.core.contact_keys import Operand, email_key, name_key, phone_key, zi
 from patron.core.contact_record import ContactRecord
 from patron.core.models import Contact, SuggestedMatch
 
-# The key of the PostgreSQL advisory lock that lets one `find_or_suggest` run at a time, so two
-# arrivals of the same new donor can't both create a Contact.
+# The key of the PostgreSQL advisory lock that matching and merging take. One `find_or_suggest`
+# runs at a time, so two arrivals of the same new donor can't both create a Contact. A merge
+# waits too, so it can't delete a Contact that matching has just picked.
 MATCHING_LOCK_KEY = 7_311_001
 
 Reason = SuggestedMatch.Reason
@@ -82,7 +83,10 @@ def visible_reason(match: SuggestedMatch, hidden_fields: frozenset[str]) -> str:
 
 
 def lock_matching() -> None:
-    """Wait until no other transaction is matching. The lock ends with the transaction."""
+    """Wait until no other transaction is matching or merging. The lock ends with the transaction.
+
+    Take it first in the transaction, before any Contact lock, so two holders can't deadlock.
+    """
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [MATCHING_LOCK_KEY])
 

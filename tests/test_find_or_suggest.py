@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+from django.core.exceptions import ValidationError
+
 from patron.core.contact_matching import MatchOutcome
 from patron.core.crm import Crm
 
@@ -12,7 +15,7 @@ def test_an_exact_email_match_returns_the_existing_contact(crm: Crm) -> None:
     )
 
     result = crm.find_or_suggest(
-        {"kind": "person", "name": "M. Ortega", "email": "  Maria@Example.ORG "}
+        {"kind": "person", "name": "M. Ortega", "email": "Maria@Example.ORG"}
     )
 
     assert result.outcome == MatchOutcome.MATCHED
@@ -82,3 +85,10 @@ def test_an_email_two_contacts_share_suggests_both_instead_of_matching(crm: Crm)
 
     assert result.outcome == MatchOutcome.SUGGESTED
     assert suggested_pairs(crm) == [(result.contact.id, first.id), (result.contact.id, second.id)]
+
+
+def test_details_that_match_by_email_are_still_validated(crm: Crm) -> None:
+    crm.create_contact({"kind": "person", "name": "Maria Ortega", "email": "maria@example.org"})
+
+    with pytest.raises(ValidationError):
+        crm.find_or_suggest({"kind": "robot", "name": "Maria Ortega", "email": "maria@example.org"})
