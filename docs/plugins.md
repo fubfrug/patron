@@ -145,6 +145,46 @@ values in every audit row of the erased Contact, and in the rows of the Contacts
 in a merge. Each row keeps its actor, time, event type, and every other column. Leave out a
 column the law requires you to keep, so its history stays whole.
 
+## Import targets
+
+An import target is a kind of record an Admin can bring in from a CSV file. The core offers Contacts. Your plugin can offer its own, such as Donations. An Admin then picks your target on the import page, maps the file's columns to your fields, reads a dry run, and confirms.
+
+Register your target once, when Django loads your plugin:
+
+```python
+from collections.abc import Mapping
+
+from patron.core.contact_matching import MatchResult
+from patron.core.crm import Crm
+from patron.core.import_targets import ImportTarget, register_import_target
+
+
+def import_widget(crm: Crm, values: Mapping[str, str]) -> MatchResult:
+    owner = crm.find_or_suggest({"kind": "person", "name": values["owner"]})
+    # Write the widget for owner.contact here, through a Command.
+    return owner
+
+
+WIDGETS = ImportTarget(
+    name="widgets",
+    label="Widgets",
+    permission="widgets:widget.write",
+    fields=lambda crm: {"owner": "Owner", "nickname": "Nickname"},
+    required_fields=("owner",),
+    import_row=import_widget,
+)
+```
+
+Then call `register_import_target("widgets", WIDGETS)` in your `AppConfig.ready()`.
+
+These rules apply to every import target:
+
+- Patron offers your target only while your plugin is installed and enabled, and only to people who hold its `permission`.
+- `import_row` gets the row's non-blank values, keyed by field name. It goes through `Crm` or a Command, so each write is checked and audited.
+- Find each row's Contact through `find_or_suggest`. Never match Contacts with your own query.
+- To fail one row, raise `ValidationError`. The import reports the row with your message and carries on with the next row.
+- The dry run runs your `import_row` for real, then rolls the whole import back. Do no outside I/O in it.
+
 ## Preset Roles and upgrades
 
 Each time Patron starts, `sync_plugins` makes each installed plugin's preset Roles match its

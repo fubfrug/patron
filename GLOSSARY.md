@@ -109,6 +109,10 @@ _Avoid_: Plugin API, hooks
 The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, the Permissions it defines and the ones it requests, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
 _Avoid_: Plugin config, descriptor
 
+**Import target**:
+A kind of record a CSV import can bring in, such as Contacts. The core offers Contacts, and a plugin may register its own. Each one lists the fields a column can fill.
+_Avoid_: Importer, import type, destination
+
 **Command**:
 One operation a plugin offers, a read or a write, declared together with the Permission it needs.
 _Avoid_: Action, endpoint, request

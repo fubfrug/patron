@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Import a CSV file · Patron{% endblock %}
+{% block content %}
+  <h1>Import a CSV file</h1>
+  <p>Upload a CSV file, such as a Google Sheet downloaded as CSV. Its first row must name the columns. Next you choose the field each column fills, then a dry run shows what the import would do. Nothing is saved until you confirm.</p>
+  {% if error %}<p class="errorlist">{{ error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Upload</button></p>
+  </form>
+{% endblock %}

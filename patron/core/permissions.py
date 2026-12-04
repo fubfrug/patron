@@ -17,6 +17,7 @@ CORE_PLUGIN = "core"
 CONTACT_READ = "core:contact.read"
 CONTACT_WRITE = "core:contact.write"
 CONTACT_READ_SENSITIVE = "core:contact.read_sensitive"
+CONTACT_IMPORT = "core:contact.import"
 CONTACT_ERASE = "core:contact.erase"
 ACCESS_MANAGE = "core:access.manage"
 PLUGIN_MANAGE = "core:plugin.manage"
@@ -26,6 +27,7 @@ PERMISSIONS = {
     CONTACT_READ: "Read Contacts and their history",
     CONTACT_WRITE: "Create and change Contacts",
     CONTACT_READ_SENSITIVE: "Read and write Sensitive fields and notes",
+    CONTACT_IMPORT: "Import Contacts and other records from a CSV file",
     CONTACT_ERASE: "Erase a Contact's personal details on request",
     ACCESS_MANAGE: "Manage Roles, Groups, and Group membership",
     PLUGIN_MANAGE: "Install, disable, and remove plugins, and export their data",

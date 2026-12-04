@@ -17,6 +17,7 @@ MANAGE = "core:access.manage"
 READ_SENSITIVE = "core:contact.read_sensitive"
 PLUGINS = "core:plugin.manage"
 ERASE = "core:contact.erase"
+IMPORT = "core:contact.import"
 
 
 @pytest.fixture
@@ -115,6 +116,7 @@ def test_the_core_ships_read_only_preset_roles(admin_crm: Crm) -> None:
         MANAGE,
         PLUGINS,
         ERASE,
+        IMPORT,
     }
     assert set(presets["Staff"].permissions) == {READ, WRITE, READ_SENSITIVE}
 
@@ -144,7 +146,15 @@ def test_an_admin_clones_a_preset_and_edits_the_clone(admin_crm: Crm, member: Us
 def test_a_clone_starts_with_the_permissions_of_its_source(admin_crm: Crm) -> None:
     clone = admin_crm.clone_role(_role_named(admin_crm, "Admin").id, name="Deputy admin")
 
-    assert set(clone.permissions) == {READ, WRITE, READ_SENSITIVE, MANAGE, PLUGINS, ERASE}
+    assert set(clone.permissions) == {
+        READ,
+        WRITE,
+        READ_SENSITIVE,
+        MANAGE,
+        PLUGINS,
+        ERASE,
+        IMPORT,
+    }
 
 
 def test_a_role_with_an_unknown_permission_is_refused(admin_crm: Crm) -> None:
