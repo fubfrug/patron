@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 
-from django.db.models import Exists, F, Func, OuterRef, Q, QuerySet, Value
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 
+from patron.core.contact_keys import digits_of
 from patron.core.models import Contact, Tag
 
 # The most Contacts one search returns. A short query such as "a" matches most of the
@@ -40,10 +41,5 @@ def contacts_matching(query: str, hidden_fields: frozenset[str]) -> QuerySet[Con
     if phone_digits.isdigit() and "phone" not in hidden_fields:
         matches |= Q(phone_digits__contains=phone_digits)
     order = ("id",) if "name" in hidden_fields else ("name", "id")
-    contacts = Contact.objects.annotate(phone_digits=digits_of("phone"))
+    contacts = Contact.objects.annotate(phone_digits=digits_of(F("phone")))
     return contacts.filter(matches).order_by(*order)[:SEARCH_RESULT_LIMIT]
-
-
-def digits_of(field_name: str) -> Func:
-    """The field's value with everything but its digits removed, computed in PostgreSQL."""
-    return Func(F(field_name), Value(r"\D"), Value(""), Value("g"), function="regexp_replace")

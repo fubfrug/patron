@@ -13,7 +13,8 @@ from patron.core.crm import Crm
 
 
 class DecisionForm(forms.Form):
-    decision = forms.ChoiceField(choices=[("confirm", "Same person"), ("reject", "Different")])
+    # The page draws its own two buttons, so these choices need no labels.
+    decision = forms.ChoiceField(choices=[("confirm", "confirm"), ("reject", "reject")])
 
 
 @login_required

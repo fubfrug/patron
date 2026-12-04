@@ -10,9 +10,11 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import F
 from django.db.models.functions import Greatest, Least, Lower
 from django.utils import timezone
 
+from patron.core.contact_keys import email_key, name_key, phone_key, zip_key
 from patron.core.permissions import refuse_unknown_permissions
 
 
@@ -53,6 +55,14 @@ class Contact(models.Model):
 
     class Meta:
         db_table = "contacts"
+        # Matching looks Contacts up by these keys for every donation that arrives.
+        indexes = [
+            models.Index(email_key(F("email")), name="idx_contacts_email_key"),
+            models.Index(
+                name_key(F("name")), zip_key(F("postal_code")), name="idx_contacts_name_zip_key"
+            ),
+            models.Index(phone_key(F("phone")), name="idx_contacts_phone_key"),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -156,6 +166,11 @@ class SuggestedMatch(models.Model):
     reason = models.CharField(max_length=20, choices=Reason.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     suggested_at = models.DateTimeField(default=timezone.now)
+
+    @staticmethod
+    def involving(contact_id: int) -> models.Q:
+        """Match the Suggested matches that have the Contact on either side."""
+        return models.Q(contact_id=contact_id) | models.Q(matched_contact_id=contact_id)
 
     class Meta:
         db_table = "suggested_matches"
