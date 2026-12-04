@@ -71,11 +71,14 @@ def accept_invitation(token: str, password: str) -> User:
     return user
 
 
-def _first_open_invitation(invitations: QuerySet[Invitation], token: str) -> Invitation:
+def open_invitations(invitations: QuerySet[Invitation]) -> QuerySet[Invitation]:
+    """Narrow `invitations` to the ones still open: not accepted and not expired."""
     oldest_open = timezone.now() - INVITATION_LIFETIME
-    invitation = invitations.filter(
-        token_hash=hash_token(token), accepted_at__isnull=True, invited_at__gt=oldest_open
-    ).first()
+    return invitations.filter(accepted_at__isnull=True, invited_at__gt=oldest_open)
+
+
+def _first_open_invitation(invitations: QuerySet[Invitation], token: str) -> Invitation:
+    invitation = open_invitations(invitations).filter(token_hash=hash_token(token)).first()
     if invitation is None:
         raise InvitationNotFoundError
     return invitation

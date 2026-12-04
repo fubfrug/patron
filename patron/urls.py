@@ -22,6 +22,8 @@ from patron.core.contact_pages import (
     new_contact_page,
 )
 from patron.core.invitation_pages import accept_invitation_page
+from patron.core.oidc_pages import callback_page as oidc_callback_page
+from patron.core.oidc_pages import start_page as oidc_start_page
 from patron.core.two_step_pages import SignInView, sign_in_code_page, two_step_page
 from patron.home_page import home_page
 
@@ -30,6 +32,8 @@ urlpatterns = [
     path("accounts/login/", SignInView.as_view(), name="login"),
     path("accounts/login/code/", sign_in_code_page, name="sign_in_code"),
     path("accounts/logout/", LogoutView.as_view(), name="logout"),
+    path("accounts/oidc/start/", oidc_start_page, name="oidc_start"),
+    path("accounts/oidc/callback/", oidc_callback_page, name="oidc_callback"),
     path("accounts/two-step/", two_step_page, name="two_step"),
     path("accounts/invitation/<str:token>/", accept_invitation_page, name="accept_invitation"),
     path("contacts/new/", new_contact_page, name="new_contact"),

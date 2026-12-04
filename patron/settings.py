@@ -88,6 +88,10 @@ EMAIL_HOST_PASSWORD = os.environ.get("PATRON_EMAIL_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("PATRON_EMAIL_USE_TLS", "false").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("PATRON_EMAIL_FROM", "patron@localhost")
 
+# OIDC sign-in. With PATRON_OIDC_REQUIRE_MFA set, a sign-in fails unless the provider reports
+# multi-factor authentication.
+OIDC_REQUIRE_MFA = os.environ.get("PATRON_OIDC_REQUIRE_MFA", "false").lower() == "true"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 TIME_ZONE = "UTC"

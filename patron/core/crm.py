@@ -236,22 +236,34 @@ class Crm:
         return _find(Group.objects.prefetch_related("roles", "members"), group_id, NotFoundError)
 
     def create_group(
-        self, name: str, role_ids: Collection[int], member_ids: Collection[int]
+        self,
+        name: str,
+        role_ids: Collection[int],
+        member_ids: Collection[int],
+        directory_groups: Collection[str] = (),
     ) -> Group:
+        """Create a Group. Naming `directory_groups` hands its membership to directory sign-in."""
         self.require(ACCESS_MANAGE)
         roles, members = _roles_and_users(role_ids, member_ids)
+        group = Group(name=name, directory_groups=_clean_directory_groups(directory_groups))
         with audited_transaction(self._audit_actor):
-            return _save_group(Group(name=name), roles, members)
+            return _save_group(group, roles, members)
 
     def update_group(
-        self, group_id: int, name: str, role_ids: Collection[int], member_ids: Collection[int]
+        self,
+        group_id: int,
+        name: str,
+        role_ids: Collection[int],
+        member_ids: Collection[int],
+        directory_groups: Collection[str] = (),
     ) -> Group:
-        """Rename a Group and replace its Roles and members."""
+        """Rename a Group and replace its Roles, members, and directory groups."""
         self.require(ACCESS_MANAGE)
         roles, members = _roles_and_users(role_ids, member_ids)
         with audited_transaction(self._audit_actor):
             group = _find(Group.objects.select_for_update(), group_id, NotFoundError)
             group.name = name
+            group.directory_groups = _clean_directory_groups(directory_groups)
             return _save_group(group, roles, members)
 
     def list_users(self) -> list[User]:
@@ -312,6 +324,11 @@ def _save_group(group: Group, roles: list[Role], members: list[User]) -> Group:
     group.roles.set(roles)
     group.members.set(members)
     return group
+
+
+def _clean_directory_groups(directory_groups: Collection[str]) -> list[str]:
+    """Drop blanks and repeats. Names keep their case: a directory may tell groups apart by it."""
+    return sorted({name.strip() for name in directory_groups if name.strip()})
 
 
 def _roles_and_users(

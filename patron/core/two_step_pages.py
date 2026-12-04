@@ -8,6 +8,7 @@ repeated wrong guesses.
 
 from __future__ import annotations
 
+import os
 from base64 import b32encode
 
 from django import forms
@@ -25,6 +26,7 @@ from django_otp import user_has_device
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from patron.core.crm import Crm
+from patron.core.oidc_provider import provider_settings
 
 # The session key that holds who passed the password step and where they were going.
 PASSWORD_STEP_KEY = "patron_two_step_password_passed"
@@ -46,19 +48,34 @@ def confirmed_device(user: User) -> TOTPDevice | None:
 
 
 class SignInView(LoginView):
-    """The password step. A user with two-step sign-in goes on to the code step."""
+    """The password step. A user with two-step sign-in goes on to the code step.
+
+    When OIDC is set up, the page also offers to sign in with the provider.
+    """
+
+    def get_context_data(self, **kwargs: object) -> dict[str, object]:
+        oidc = provider_settings(os.environ)
+        return {**super().get_context_data(**kwargs), "oidc_name": oidc and oidc.name}
 
     def form_valid(self, form: AuthenticationForm) -> HttpResponse:
         user = form.get_user()
         if not user_has_device(user):
             return super().form_valid(form)
-        self.request.session[PASSWORD_STEP_KEY] = {
-            "user_id": user.pk,
-            "session_auth_hash": user.get_session_auth_hash(),
-            "backend": user.backend,
-            "next": self.get_success_url(),
-        }
-        return redirect("sign_in_code")
+        return begin_code_step(self.request, user, user.backend, self.get_success_url())
+
+
+def begin_code_step(request: HttpRequest, user: User, backend: str, next_url: str) -> HttpResponse:
+    """Record that the user passed the first step of sign-in, and send them to the code step.
+
+    The first step is the password or a directory sign-in such as OIDC.
+    """
+    request.session[PASSWORD_STEP_KEY] = {
+        "user_id": user.pk,
+        "session_auth_hash": user.get_session_auth_hash(),
+        "backend": backend,
+        "next": next_url,
+    }
+    return redirect("sign_in_code")
 
 
 def sign_in_code_page(request: HttpRequest) -> HttpResponse:
