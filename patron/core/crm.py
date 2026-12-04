@@ -15,6 +15,7 @@ from django.db.models import Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 
+from patron.core import plugin_lifecycle
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.contact_record import (
     ContactRecord,
@@ -30,6 +31,7 @@ from patron.core.models import (
     Group,
     Invitation,
     Note,
+    Notice,
     Role,
     SensitiveField,
 )
@@ -38,8 +40,13 @@ from patron.core.permissions import (
     CONTACT_READ,
     CONTACT_READ_SENSITIVE,
     CONTACT_WRITE,
+    PLUGIN_MANAGE,
     PermissionDeniedError,
+    permission_prefix,
 )
+from patron.core.plugin_discovery import DiscoveredPlugin
+from patron.core.plugin_lifecycle import PluginStatus
+from patron.core.plugin_registry import find_plugin, granting_prefixes, permission_catalogue
 
 # The Contact fields staff may set, in the order the pages show them. A new column stays
 # out of reach of staff until it is added here.
@@ -78,11 +85,20 @@ class Crm:
         self._audit_actor = user_actor(actor)
 
     def permissions(self) -> frozenset[str]:
-        """Return every Permission the actor holds through the Roles of their Groups."""
+        """Return every Permission the actor holds through the Roles of their Groups.
+
+        A Permission of a plugin that is not installed and enabled grants nothing.
+        """
         role_permissions = Role.objects.filter(groups__members=self._actor).values_list(
             "permissions", flat=True
         )
-        return frozenset(name for names in role_permissions for name in names)
+        prefixes = granting_prefixes()
+        return frozenset(
+            name
+            for names in role_permissions
+            for name in names
+            if permission_prefix(name) in prefixes
+        )
 
     def two_step_required(self) -> bool:
         """Return whether a Role the actor holds requires two-step sign-in."""
@@ -172,6 +188,11 @@ class Crm:
         entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
+    def list_permissions(self) -> dict[str, str]:
+        """Return every Permission a Role may hold, with its description."""
+        self.require(ACCESS_MANAGE)
+        return permission_catalogue()
+
     def list_roles(self) -> list[Role]:
         self.require(ACCESS_MANAGE)
         return list(Role.objects.order_by("-is_preset", "name"))
@@ -184,9 +205,7 @@ class Crm:
         self, name: str, permissions: Collection[str], requires_two_step: bool = False
     ) -> Role:
         self.require(ACCESS_MANAGE)
-        role = Role(
-            name=name, permissions=sorted(set(permissions)), requires_two_step=requires_two_step
-        )
+        role = Role(name=name, permissions=list(permissions), requires_two_step=requires_two_step)
         return self._save_new_role(role)
 
     def clone_role(self, role_id: int, name: str) -> Role:
@@ -197,6 +216,7 @@ class Crm:
             name=name,
             permissions=list(source.permissions),
             requires_two_step=source.requires_two_step,
+            cloned_from=source,
         )
         return self._save_new_role(clone)
 
@@ -215,7 +235,7 @@ class Crm:
             if role.is_preset:
                 raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
             role.name = name
-            role.permissions = sorted(set(permissions))
+            role.permissions = list(permissions)
             role.requires_two_step = requires_two_step
             role.full_clean()
             role.save()
@@ -259,6 +279,11 @@ class Crm:
         self.require(ACCESS_MANAGE)
         return list(User.objects.filter(is_active=True).order_by("username"))
 
+    def list_notices(self) -> list[Notice]:
+        """Return the notices no Admin has dismissed yet, newest first."""
+        self.require(ACCESS_MANAGE)
+        return list(Notice.objects.filter(dismissed=False).order_by("-created_at", "-id"))
+
     def list_invitations(self) -> list[Invitation]:
         """Return the invitations nobody has accepted yet, expired ones included."""
         self.require(ACCESS_MANAGE)
@@ -286,6 +311,68 @@ class Crm:
             send_invitation_email(email, link_for(token))
         return invitation
 
+    def dismiss_notice(self, notice_id: int) -> None:
+        self.require(ACCESS_MANAGE)
+        with audited_transaction(self._audit_actor):
+            notice = _find(Notice.objects.select_for_update(), notice_id, NotFoundError)
+            notice.dismissed = True
+            notice.save()
+
+    def list_plugins(self) -> list[PluginStatus]:
+        self.require(PLUGIN_MANAGE)
+        return plugin_lifecycle.plugin_statuses()
+
+    def get_plugin(self, name: str) -> PluginStatus:
+        self.require(PLUGIN_MANAGE)
+        statuses = plugin_lifecycle.plugin_statuses()
+        status = next((status for status in statuses if status.name == name), None)
+        if status is None:
+            raise NotFoundError(name)
+        return status
+
+    def install_plugin(self, name: str, *, accept_full_access: bool = False) -> PluginStatus:
+        """Install a plugin and create its preset Roles.
+
+        A third-party Feature plugin can read and change all data, so it installs only when
+        the Admin accepts that warning.
+        """
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.install(plugin, accept_full_access=accept_full_access)
+        return self.get_plugin(name)
+
+    def enable_plugin(self, name: str) -> PluginStatus:
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.enable(plugin)
+        return self.get_plugin(name)
+
+    def disable_plugin(self, name: str) -> PluginStatus:
+        """Stop a plugin's Permissions granting anything. Its data and Roles stay."""
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.disable(plugin)
+        return self.get_plugin(name)
+
+    def export_plugin_data(self, name: str) -> str:
+        """Return every row of the plugin's own tables, as JSON."""
+        self.require(PLUGIN_MANAGE)
+        return plugin_lifecycle.export_data(_runnable_plugin(name))
+
+    def remove_plugin(self, name: str, *, accept_data_loss: bool = False) -> PluginStatus:
+        """Delete a plugin's data, preset Roles, and Permissions, then uninstall it.
+
+        It removes nothing unless the Admin accepts the retention warning.
+        """
+        self.require(PLUGIN_MANAGE)
+        plugin = _runnable_plugin(name)
+        with audited_transaction(self._audit_actor):
+            plugin_lifecycle.remove(plugin, accept_data_loss=accept_data_loss)
+        return self.get_plugin(name)
+
 
 def _refuse_address_unfit_for_account(email: str) -> None:
     """Refuse an address that has an account, or that is too long to become a username."""
@@ -297,7 +384,17 @@ def _refuse_address_unfit_for_account(email: str) -> None:
         raise ValidationError({"email": "This address already has an account."})
 
 
-def _find[Record: Contact | Role | Group](
+def _runnable_plugin(name: str) -> DiscoveredPlugin:
+    """Find a plugin that discovery accepted. A refused plugin's refusal becomes the error."""
+    plugin = find_plugin(name)
+    if plugin is None:
+        raise NotFoundError(name)
+    if not plugin.accepted:
+        raise ValidationError(plugin.refusal)
+    return plugin
+
+
+def _find[Record: Contact | Role | Group | Notice](
     records: QuerySet[Record], record_id: int, not_found: type[NotFoundError]
 ) -> Record:
     try:

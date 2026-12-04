@@ -20,6 +20,9 @@ MIGRATION_ACTOR = "system:migrations"
 # The named system actor for an operator's management commands, such as `add_group_member`.
 COMMAND_LINE_ACTOR = "system:command-line"
 
+# The named system actor that updates plugin preset Roles at startup, in `sync_plugins`.
+PLUGIN_SYNC_ACTOR = "system:plugin-sync"
+
 
 def user_actor(user: User) -> str:
     """Return the audit actor that names a signed-in user, such as `user:42`."""
