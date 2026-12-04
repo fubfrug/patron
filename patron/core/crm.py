@@ -198,8 +198,12 @@ class Crm:
         entries = list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
 
-    def add_tag(self, contact_id: int, name: str) -> Tag:
-        """Tag a Contact. A tag the Contact already has, in any letter case, stays as it is."""
+    def add_tag(self, contact_id: int, name: str) -> str:
+        """Tag a Contact and return the tag's name as stored.
+
+        A tag the Contact already has, in any letter case, stays as it is, and its stored name
+        comes back.
+        """
         self.require(CONTACT_WRITE)
         tag = Tag(contact_id=contact_id, name=name.strip())
         tag.full_clean(exclude=["contact"], validate_constraints=False)
@@ -207,9 +211,9 @@ class Crm:
             contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
             existing = _tags_named(contact.id, tag.name).first()
             if existing is not None:
-                return existing
+                return existing.name
             tag.save()
-        return tag
+        return tag.name
 
     def remove_tag(self, contact_id: int, name: str) -> None:
         """Take a tag off a Contact, matching its name in any letter case."""
@@ -224,8 +228,13 @@ class Crm:
         tags = Tag.objects.filter(contact_id=contact_id).order_by(Lower("name"))
         return list(tags.values_list("name", flat=True))
 
-    def add_relationship(self, contact_id: int, kind: str, related_contact_id: int) -> Relationship:
-        """Record that the related Contact is the Contact's `kind`, such as its employer."""
+    def add_relationship(
+        self, contact_id: int, kind: str, related_contact_id: int
+    ) -> RelatedContact:
+        """Record that the related Contact is the Contact's `kind`, such as its employer.
+
+        Returns the new Relationship as the Contact's page shows it.
+        """
         self.require(CONTACT_WRITE)
         relationship = Relationship(
             contact_id=contact_id, kind=kind, related_contact_id=related_contact_id
@@ -234,7 +243,7 @@ class Crm:
             _lock_contacts(contact_id, related_contact_id)
             relationship.full_clean()
             relationship.save()
-        return relationship
+        return _as_seen_from(contact_id, relationship, self._hidden_fields())
 
     def remove_relationship(self, contact_id: int, relationship_id: int) -> None:
         """Remove one of a Contact's Relationships, from whichever side it was recorded."""

@@ -8,7 +8,8 @@ from __future__ import annotations
 import pytest
 from django.contrib.auth.models import User
 
-from patron.core.crm import Crm
+from patron.core.contact_record import ContactRecord
+from patron.core.crm import Crm, RelatedContact
 
 
 @pytest.fixture
@@ -89,3 +90,28 @@ def test_tag_and_relationship_history_is_standard_and_shows_to_every_reader(
     events = [entry.event_type for entry in volunteer_crm.contact_history(maria)]
 
     assert events == ["contact.created", "contact_tag.created", "relationship.created"]
+
+
+def test_adding_a_tag_returns_only_its_name(admin_crm: Crm, volunteer_crm: Crm, maria: int) -> None:
+    admin_crm.set_field_sensitive("phone", sensitive=True)
+
+    added = volunteer_crm.add_tag(maria, "Volunteer")
+    existing = volunteer_crm.add_tag(maria, "precinct CHAIR")
+
+    assert added == "Volunteer"
+    assert existing == "Precinct chair"
+
+
+def test_adding_a_relationship_returns_the_other_contact_as_the_reader_may_see_it(
+    admin_crm: Crm, crm: Crm, volunteer_crm: Crm, maria: int
+) -> None:
+    luis = crm.create_contact({"kind": "person", "name": "Luis Ortega", "phone": "817-555-0101"})
+    admin_crm.set_field_sensitive("phone", sensitive=True)
+
+    link = volunteer_crm.add_relationship(maria, "employer", luis.id)
+
+    assert link == RelatedContact(
+        link.relationship_id,
+        "Employer",
+        ContactRecord(id=luis.id, fields={"name": "Luis Ortega", "form_of_address": ""}, notes=()),
+    )
