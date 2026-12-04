@@ -45,6 +45,10 @@ from patron.core.plugin_pages import (
     remove_plugin_page,
 )
 from patron.core.relationship_pages import new_relationship_page, remove_relationship_page
+from patron.core.suggested_match_pages import (
+    resolve_suggested_match_page,
+    suggested_matches_page,
+)
 from patron.core.two_step_pages import SignInView, sign_in_code_page, two_step_page
 from patron.home_page import home_page
 
@@ -60,6 +64,12 @@ urlpatterns = [
     path("accounts/invitation/<str:token>/", accept_invitation_page, name="accept_invitation"),
     path("contacts/", search_page, name="search"),
     path("contacts/new/", new_contact_page, name="new_contact"),
+    path("contacts/suggested-matches/", suggested_matches_page, name="suggested_matches"),
+    path(
+        "contacts/suggested-matches/<int:match_id>/",
+        resolve_suggested_match_page,
+        name="resolve_suggested_match",
+    ),
     path("contacts/<int:contact_id>/", contact_page, name="contact"),
     path("contacts/<int:contact_id>/edit/", edit_contact_page, name="edit_contact"),
     path("contacts/<int:contact_id>/tags/add/", add_tag_page, name="add_tag"),

@@ -20,6 +20,7 @@ from collections.abc import Callable
 from django.db.models import Case, Exists, F, OuterRef, ProtectedError, When
 from django.db.models.functions import Lower
 
+from patron.core.contact_matching import move_suggested_matches
 from patron.core.models import Contact, ContactMerge, Note, Relationship, Tag
 from patron.core.plugin_registry import installed_manifests_in_requires_order
 
@@ -50,6 +51,7 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
     Note.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
     _move_tags(kept_id, absorbed_id)
     _move_relationships(kept_id, absorbed_id)
+    move_suggested_matches(kept_id, absorbed_id)
     _run_plugin_handlers(kept_id, absorbed_id)
     _leave_tombstone(kept_id, absorbed_id)
 
