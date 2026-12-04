@@ -35,6 +35,14 @@ You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, and 
 
 The app container applies database migrations each time it starts. You do not run them by hand.
 
+### Make the first Admin
+
+Users get Permissions only through Groups. A new database has one Group, Admins, which holds the preset Admin Role.
+
+1. Run `docker compose exec app python manage.py createsuperuser` to make an account. Patron ignores the superuser flag. The account has no Permissions yet.
+2. Run `docker compose exec app python manage.py add_group_member Admins <username>`.
+3. Sign in and open <http://localhost:8000/access/roles/>. The page lists the preset Roles.
+
 To stop the stack, press Ctrl+C, then run `docker compose down`. To also delete the database, run `docker compose down -v`.
 
 The stack uses development values for the secret key and the database password. Do not use these values on a server. To use other values, set `PATRON_SECRET_KEY` and `PATRON_DB_PASSWORD` before you start the stack.

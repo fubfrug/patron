@@ -24,6 +24,10 @@ _Avoid_: Right, privilege, policy
 A named set of Permissions.
 _Avoid_: Profile, policy
 
+**Preset Role**:
+A Role that the core or a plugin ships as a read-only template. An Admin clones it to change it, so an upgrade never overwrites the organization's changes.
+_Avoid_: Default role, built-in role
+
 **Group**:
 A set of users that holds one or more Roles. Users get Permissions only through Groups.
 _Avoid_: Team, department

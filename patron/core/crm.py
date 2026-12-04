@@ -1,19 +1,26 @@
 """`Crm`: the core's typed interface, obtained for one actor (ADR 0006).
 
-Every core operation goes through a `Crm`. A write validates its input, then runs inside a
-transaction that names the actor, so the audit triggers can record who made the change.
+Every core operation goes through a `Crm`. Each one first checks that the actor holds its
+Permission. A write then validates its input and runs inside a transaction that names the
+actor, so the audit triggers can record who made the change.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 
 from patron.core.audit_actor import audited_transaction
-from patron.core.models import AuditEntry, Contact
+from patron.core.models import AuditEntry, Contact, Group, Role
+from patron.core.permissions import (
+    ACCESS_MANAGE,
+    CONTACT_READ,
+    CONTACT_WRITE,
+    PermissionDeniedError,
+)
 
 # The Contact fields staff may set, in the order the pages show them. A new column stays
 # out of reach of staff until it is added here.
@@ -33,17 +40,43 @@ EDITABLE_CONTACT_FIELDS = (
 )
 
 
-class ContactNotFoundError(Exception):
+class NotFoundError(Exception):
+    """No record of the requested kind has the requested id."""
+
+
+class ContactNotFoundError(NotFoundError):
     """No Contact has the requested id."""
+
+
+class RoleNotFoundError(NotFoundError):
+    """No Role has the requested id."""
+
+
+class GroupNotFoundError(NotFoundError):
+    """No Group has the requested id."""
 
 
 class Crm:
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
+        self._actor = actor
         self._audit_actor = f"user:{actor.pk}"
 
+    def permissions(self) -> frozenset[str]:
+        """Return every Permission the actor holds through the Roles of their Groups."""
+        role_permissions = Role.objects.filter(groups__members=self._actor).values_list(
+            "permissions", flat=True
+        )
+        return frozenset(name for names in role_permissions for name in names)
+
+    def require(self, permission: str) -> None:
+        """Raise `PermissionDeniedError` unless the actor holds the Permission (pipeline step 1)."""
+        if permission not in self.permissions():
+            raise PermissionDeniedError(permission)
+
     def create_contact(self, fields: Mapping[str, object]) -> Contact:
+        self.require(CONTACT_WRITE)
         _refuse_uneditable_fields(fields)
         contact = Contact(**fields)
         contact.full_clean()
@@ -53,9 +86,10 @@ class Crm:
 
     def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> Contact:
         """Change the given fields of one Contact and leave the rest as they are."""
+        self.require(CONTACT_WRITE)
         _refuse_uneditable_fields(changes)
         with audited_transaction(self._audit_actor):
-            contact = _find_contact(Contact.objects.select_for_update(), contact_id)
+            contact = _find(Contact.objects.select_for_update(), contact_id, ContactNotFoundError)
             for field_name, value in changes.items():
                 setattr(contact, field_name, value)
             contact.full_clean()
@@ -63,18 +97,115 @@ class Crm:
         return contact
 
     def get_contact(self, contact_id: int) -> Contact:
-        return _find_contact(Contact.objects.all(), contact_id)
+        self.require(CONTACT_READ)
+        return _find(Contact.objects.all(), contact_id, ContactNotFoundError)
 
     def contact_history(self, contact_id: int) -> list[AuditEntry]:
         """Return the audit trail of one Contact, oldest first."""
+        self.require(CONTACT_READ)
         return list(AuditEntry.objects.filter(contact_id=contact_id).order_by("sequence"))
 
+    def list_roles(self) -> list[Role]:
+        self.require(ACCESS_MANAGE)
+        return list(Role.objects.order_by("-is_preset", "name"))
 
-def _find_contact(contacts: QuerySet[Contact], contact_id: int) -> Contact:
+    def get_role(self, role_id: int) -> Role:
+        self.require(ACCESS_MANAGE)
+        return _find(Role.objects.all(), role_id, RoleNotFoundError)
+
+    def create_role(self, name: str, permissions: Collection[str]) -> Role:
+        self.require(ACCESS_MANAGE)
+        return self._save_new_role(Role(name=name, permissions=sorted(set(permissions))))
+
+    def clone_role(self, role_id: int, name: str) -> Role:
+        """Copy a Role's Permissions into a new, editable Role. This is how presets change."""
+        self.require(ACCESS_MANAGE)
+        source = _find(Role.objects.all(), role_id, RoleNotFoundError)
+        return self._save_new_role(Role(name=name, permissions=list(source.permissions)))
+
+    def update_role(self, role_id: int, name: str, permissions: Collection[str]) -> Role:
+        """Rename a Role and replace its Permissions. A preset Role is refused."""
+        self.require(ACCESS_MANAGE)
+        with audited_transaction(self._audit_actor):
+            role = _find(Role.objects.select_for_update(), role_id, RoleNotFoundError)
+            if role.is_preset:
+                raise ValidationError("Preset Roles are read-only. Clone the Role to change it.")
+            role.name = name
+            role.permissions = sorted(set(permissions))
+            role.full_clean()
+            role.save()
+        return role
+
+    def _save_new_role(self, role: Role) -> Role:
+        role.full_clean()
+        with audited_transaction(self._audit_actor):
+            role.save()
+        return role
+
+    def list_groups(self) -> list[Group]:
+        self.require(ACCESS_MANAGE)
+        return list(Group.objects.order_by("name").prefetch_related("roles", "members"))
+
+    def get_group(self, group_id: int) -> Group:
+        self.require(ACCESS_MANAGE)
+        return _find(
+            Group.objects.prefetch_related("roles", "members"), group_id, GroupNotFoundError
+        )
+
+    def create_group(
+        self, name: str, role_ids: Collection[int], member_ids: Collection[int]
+    ) -> Group:
+        self.require(ACCESS_MANAGE)
+        group = Group(name=name)
+        group.full_clean()
+        roles, members = _roles_and_users(role_ids, member_ids)
+        with audited_transaction(self._audit_actor):
+            group.save()
+            group.roles.set(roles)
+            group.members.set(members)
+        return group
+
+    def update_group(
+        self, group_id: int, name: str, role_ids: Collection[int], member_ids: Collection[int]
+    ) -> Group:
+        """Rename a Group and replace its Roles and members."""
+        self.require(ACCESS_MANAGE)
+        roles, members = _roles_and_users(role_ids, member_ids)
+        with audited_transaction(self._audit_actor):
+            group = _find(Group.objects.select_for_update(), group_id, GroupNotFoundError)
+            group.name = name
+            group.full_clean()
+            group.save()
+            group.roles.set(roles)
+            group.members.set(members)
+        return group
+
+    def list_users(self) -> list[User]:
+        """Return the active users an Admin can add to a Group."""
+        self.require(ACCESS_MANAGE)
+        return list(User.objects.filter(is_active=True).order_by("username"))
+
+
+def _find[Record: Contact | Role | Group](
+    records: QuerySet[Record], record_id: int, not_found: type[NotFoundError]
+) -> Record:
     try:
-        return contacts.get(pk=contact_id)
-    except Contact.DoesNotExist as error:
-        raise ContactNotFoundError(contact_id) from error
+        return records.get(pk=record_id)
+    except records.model.DoesNotExist as error:
+        raise not_found(record_id) from error
+
+
+def _roles_and_users(
+    role_ids: Collection[int], member_ids: Collection[int]
+) -> tuple[list[Role], list[User]]:
+    """Look up a Group's Roles and members, and refuse any id that matches nothing."""
+    roles = list(Role.objects.filter(pk__in=role_ids))
+    members = list(User.objects.filter(pk__in=member_ids))
+    if len(roles) < len(set(role_ids)):
+        raise ValidationError({"roles": "A chosen Role does not exist."})
+    if len(members) < len(set(member_ids)):
+        raise ValidationError({"members": "A chosen user does not exist."})
+    return roles, members
 
 
 def _refuse_uneditable_fields(fields: Mapping[str, object]) -> None:

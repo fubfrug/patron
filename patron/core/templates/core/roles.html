@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Roles · Patron{% endblock %}
+{% block content %}
+  <h1>Roles</h1>
+  <p>A Role is a named set of Permissions. Preset Roles are read-only: clone one to change it.</p>
+  <ul>
+    {% for role in roles %}
+      <li><a href="{% url 'role' role.id %}">{{ role.name }}</a>{% if role.is_preset %} (Preset){% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p><a href="{% url 'new_role' %}">Add a Role</a> · <a href="{% url 'groups' %}">Groups</a></p>
+{% endblock %}
