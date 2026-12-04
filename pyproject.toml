@@ -1,0 +1,55 @@
+[project]
+name = "patron"
+version = "0.1.0"
+description = "An open-source CRM core with plugins."
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<5.3",
+    "gunicorn>=23",
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.1",
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "N", "G", "SIM", "C90", "PLR0915"]
+# G004 flags f-strings in log calls. Our logging rule allows them for simple values.
+ignore = ["G004"]
+
+# Function size (CONTRIBUTING.md). Ruff counts statements, not lines. One statement averages
+# about 1.7 lines, so 25 statements is about the 40-line limit.
+[tool.ruff.lint.pylint]
+max-statements = 25
+
+# Paths through a function. This catches hard-to-read branching that a length limit misses.
+[tool.ruff.lint.mccabe]
+max-complexity = 7
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "patron.settings"
+testpaths = ["tests"]
+
+# The plugin boundary contracts of ADR 0003 arrive with the core's published interface.
+# Import Linter refuses to run with no contracts, so this one holds the place until then.
+[tool.importlinter]
+root_packages = ["patron", "tests"]
+
+[[tool.importlinter.contracts]]
+name = "Application code does not import test code"
+type = "forbidden"
+source_modules = ["patron"]
+forbidden_modules = ["tests"]

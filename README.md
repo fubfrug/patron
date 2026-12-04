@@ -2,7 +2,7 @@
 
 Patron is an open-source CRM for political organizations. Each organization hosts its own copy. Patron is built as a core with plugins. The core keeps Contacts, notes, Permissions, and an audit trail. Plugins add everything else. The first plugin, Donations, records Donations from every Payment method and runs recurring giving programs. It also produces campaign finance reports.
 
-> **Status:** design phase. There is no code yet. The [v1 spec](https://github.com/fubfrug/patron/issues/1) describes what will be built and in what order.
+> **Status:** early development. Only the project skeleton exists. The [v1 spec](https://github.com/fubfrug/patron/issues/1) describes what will be built and in what order.
 
 "Patron" is a working name.
 
@@ -23,6 +23,37 @@ Patron is an open-source CRM for political organizations. Each organization host
 - **[docs/adr/](./docs/adr/)** records the architecture decisions. Each accepted ADR is a requirement.
 - **[Architecture overview](./docs/design/architecture.html)** and **[core interface comparison](./docs/design/core-interface.html)** draw the design as diagrams. To see them, download the files and open them in a browser.
 - **[TEC, ActBlue, and Square research](./docs/research/tec-actblue-square.md)** lists the compliance and integration facts the design relies on.
+
+## Develop Patron
+
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, and [uv](https://docs.astral.sh/uv/) to run the tests.
+
+### Start the stack
+
+1. Run `docker compose up --build`.
+2. Open <http://localhost:8000>. The page shows "Patron is running."
+
+The app container applies database migrations each time it starts. You do not run them by hand.
+
+To stop the stack, press Ctrl+C, then run `docker compose down`. To also delete the database, run `docker compose down -v`.
+
+The stack uses development values for the secret key and the database password. Do not use these values on a server. To use other values, set `PATRON_SECRET_KEY` and `PATRON_DB_PASSWORD` before you start the stack.
+
+If port 8000 or 5432 is already in use, set `PATRON_APP_PORT` or `PATRON_DB_PORT` to a free port.
+
+### Run the tests and checks
+
+The tests run against PostgreSQL, so start the database first.
+
+1. Run `docker compose up -d db`.
+2. Run `export PATRON_SECRET_KEY=test PATRON_DB_PASSWORD=patron`.
+3. Run `uv sync`.
+4. Run `uv run pytest`.
+5. Run `uv run ruff format --check .`.
+6. Run `uv run ruff check .`.
+7. Run `uv run lint-imports`.
+
+CI runs the same checks on every pull request, to any branch. Its definition is in [.github/workflows/ci.yml](./.github/workflows/ci.yml).
 
 ## Contribute
 

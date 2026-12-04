@@ -1,0 +1,33 @@
+name: CI
+
+# A pull request to any branch runs CI, including phase branches, not only main.
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      PATRON_SECRET_KEY: ci-only-key
+      PATRON_DB_PASSWORD: patron
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      # compose.yaml is the one definition of the database the app runs against.
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait db
+      - run: uv sync --locked
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Import Linter
+        run: uv run lint-imports
+      - name: Tests
+        run: uv run pytest

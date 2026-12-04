@@ -1,0 +1,34 @@
+# Local development stack. The default secrets below are for development only.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: patron
+      POSTGRES_USER: patron
+      POSTGRES_PASSWORD: ${PATRON_DB_PASSWORD:-patron}
+    ports:
+      - "127.0.0.1:${PATRON_DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "patron", "-d", "patron"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build: .
+    environment:
+      PATRON_SECRET_KEY: ${PATRON_SECRET_KEY:-insecure-development-key}
+      PATRON_DEBUG: ${PATRON_DEBUG:-true}
+      PATRON_DB_HOST: db
+      PATRON_DB_PORT: "5432"
+      PATRON_DB_PASSWORD: ${PATRON_DB_PASSWORD:-patron}
+    ports:
+      - "127.0.0.1:${PATRON_APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

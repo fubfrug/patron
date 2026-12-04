@@ -1,3 +1,10 @@
 # Copies of ActBlue documentation pages: third-party content, linked by URL instead
 docs/research/sources/ab_*.html
 .DS_Store
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
