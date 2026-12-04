@@ -13,14 +13,18 @@ server.
 | Backup | When it runs | restic tag |
 |---|---|---|
 | Nightly | Every day at 08:00 UTC, from the `backup` service | `nightly` |
-| Pre-upgrade | When the app container starts with migrations to apply on a database that holds data | `pre-upgrade` |
+| Pre-upgrade | When the app container starts a release for the first time, or has migrations to apply | `pre-upgrade` |
 
 Each backup is one `pg_dump` of the database, stored as a snapshot in a
 [restic](https://restic.readthedocs.io/) repository. restic encrypts the snapshot on the server
 before it uploads it, so the storage provider never sees your data. If `pg_dump` fails, restic
 saves no snapshot, so a failed dump never looks like a good backup.
 
-A fresh install takes no pre-upgrade backup, because its database holds nothing yet.
+The app container knows a release by a fingerprint of its files: code, scripts, and locked
+dependencies. Any upgrade changes the fingerprint, even one with no migrations. Each
+pre-upgrade snapshot also carries the tag `release-FINGERPRINT`. A restart of the same release
+finds that snapshot and takes no new backup. The first start of a fresh install takes a backup
+of the empty database.
 
 ## Set up backups
 
@@ -66,18 +70,21 @@ The output of step 2 lists the snapshot from step 1.
 Use these steps after you lose the server or its database. The restore script writes only into
 an empty database. It refuses a database that holds Patron data, so it never overwrites data.
 
-1. On the new server, put `compose.yaml` and `backup.env` in place. Use the same Patron version
-   as the backup, or a newer one.
-2. Run `docker compose up -d --wait db`.
-3. Run `docker compose run --rm --no-deps app restic snapshots`.
-4. Pick the snapshot to restore, and note its ID.
-5. Run `docker compose run --rm --no-deps app deploy/restore.sh SNAPSHOT_ID`, with the ID
-   from step 4.
-6. Run `docker compose up -d`.
-7. Open Patron and confirm that your records are there.
+1. On the new server, run `git clone https://github.com/fubfrug/patron.git`.
+2. In the `patron` folder, run `git checkout VERSION`. Use the version that made the backup, or
+   a newer one.
+3. Put your `backup.env` next to `compose.yaml`. Get the password from your password manager.
+4. Run `docker compose build`.
+5. Run `docker compose up -d --wait db`.
+6. Run `docker compose run --rm --no-deps app restic snapshots`.
+7. Pick the snapshot to restore, and note its ID.
+8. Run `docker compose run --rm --no-deps app deploy/restore.sh SNAPSHOT_ID`, with the ID
+   from step 7.
+9. Run `docker compose up -d`.
+10. Open Patron and confirm that your records are there.
 
-The output of step 5 ends with `Restored snapshot SNAPSHOT_ID.` If the restore fails, the
-database stays empty, and you can run step 5 again.
+The output of step 8 ends with `Restored snapshot SNAPSHOT_ID.` If the restore fails, the
+database stays empty, and you can run step 8 again.
 
 To restore over a database that still holds data, first remove the data.
 
@@ -88,19 +95,19 @@ before you run it.
 docker compose down --volumes
 ```
 
-Then follow the steps above from step 2.
+Then follow the steps above from step 5.
 
 [`tests/backup_restore/check_backup_restore.sh`](../tests/backup_restore/check_backup_restore.sh)
-runs these steps in CI against a real backup, on every pull request.
+runs steps 5 to 10 in CI against a real backup, on every pull request.
 
 ## Upgrade Patron
 
 1. Get the new version of Patron.
 2. Run `docker compose up -d --build`.
 
-When the app container starts, it checks for migrations to apply. If there are any, it takes a
-`pre-upgrade` backup first, then applies the migrations. If the backup fails, the container
-stops before any migration runs. Check the logs with `docker compose logs app`.
+When the app container starts a new release, it takes a `pre-upgrade` backup first. Then it
+applies any migrations. If the backup fails, the container stops before the new release serves
+a request or runs a migration. Check the logs with `docker compose logs app`.
 
 ## What backups do not do
 

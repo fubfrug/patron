@@ -9,6 +9,7 @@ services:
       - backup-storage-data:/data
 
   app:
+    image: ${CHECK_APP_IMAGE:?}
     environment: &backup-settings
       RESTIC_REPOSITORY: rest:http://backup-storage:8000/
       RESTIC_PASSWORD: ${CHECK_RESTIC_PASSWORD:?}

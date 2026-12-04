@@ -16,9 +16,14 @@ export COMPOSE_FILE="$REPO_ROOT/compose.yaml:$CHECK_DIR/compose.check.yaml"
 export PATRON_APP_PORT=0 PATRON_DB_PORT=0
 CHECK_RESTIC_PASSWORD="check-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 export CHECK_RESTIC_PASSWORD
+# The app image. The code-only upgrade check switches it to an image with a changed file.
+FIRST_RELEASE_IMAGE="$COMPOSE_PROJECT_NAME-app:first-release"
+NEXT_RELEASE_IMAGE="$COMPOSE_PROJECT_NAME-app:next-release"
+export CHECK_APP_IMAGE="$FIRST_RELEASE_IMAGE"
 
 clean_up() {
-    docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+    docker compose down --volumes --remove-orphans --rmi local >/dev/null 2>&1 || true
+    docker image rm "$FIRST_RELEASE_IMAGE" "$NEXT_RELEASE_IMAGE" >/dev/null 2>&1 || true
     rm -f "$LOG_FILE" "$ERROR_LOG_FILE"
 }
 trap clean_up EXIT
@@ -70,9 +75,8 @@ check_fresh_install() {
     wait_for_app
     [[ -n "$(docker compose ps --status running --quiet backup)" ]] \
         || fail "the nightly backup service is not running"
-    [[ "$(snapshot_count pre-upgrade)" == 0 ]] \
-        || fail "a fresh install took a pre-upgrade backup of an empty database"
-    pass "a fresh install starts without a backup"
+    [[ "$(snapshot_count pre-upgrade)" == 1 ]] || fail "the first start took no backup"
+    pass "the first start of a release takes a backup"
 }
 
 check_nightly_backup() {
@@ -96,7 +100,7 @@ check_pre_upgrade_backup() {
     in_app python manage.py migrate sessions zero >/dev/null
     docker compose restart app >/dev/null
     wait_for_app
-    [[ "$(snapshot_count pre-upgrade)" == 1 ]] || fail "the upgrade took no backup"
+    [[ "$(snapshot_count pre-upgrade)" == 2 ]] || fail "the upgrade took no backup"
 
     local backup_contents tables_in_backup
     # Single quotes on purpose: $DUMP_NAME expands inside the container.
@@ -109,9 +113,23 @@ check_pre_upgrade_backup() {
 
     docker compose restart app >/dev/null
     wait_for_app
-    [[ "$(snapshot_count pre-upgrade)" == 1 ]] \
+    [[ "$(snapshot_count pre-upgrade)" == 2 ]] \
         || fail "a restart with no pending migrations took a backup"
     pass "a restart with no upgrade takes no backup"
+}
+
+# A release that changes code but adds no migration must still take a backup.
+check_code_only_upgrade() {
+    docker build --quiet --tag "$NEXT_RELEASE_IMAGE" - >/dev/null <<EOF
+FROM $FIRST_RELEASE_IMAGE
+USER root
+RUN echo "# A code change with no migration." >>/app/patron/home_page.py
+USER patron
+EOF
+    export CHECK_APP_IMAGE="$NEXT_RELEASE_IMAGE"
+    wait_for_app
+    [[ "$(snapshot_count pre-upgrade)" == 3 ]] || fail "a code-only upgrade took no backup"
+    pass "an upgrade with no migrations takes a backup"
 }
 
 check_restore_refuses_a_database_with_data() {
@@ -147,6 +165,7 @@ check_no_secret_in_logs() {
 check_fresh_install
 check_nightly_backup
 check_pre_upgrade_backup
+check_code_only_upgrade
 check_restore_refuses_a_database_with_data
 check_restore
 check_no_secret_in_logs

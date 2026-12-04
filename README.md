@@ -33,7 +33,7 @@ You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose, and 
 1. Run `docker compose up --build`.
 2. Open <http://localhost:8000>. The page shows "Patron is running."
 
-The app container applies database migrations each time it starts. You do not run them by hand. If backups are configured, it takes a backup before it applies new migrations.
+The app container applies database migrations each time it starts. You do not run them by hand. If backups are configured, it takes a backup before a new release starts.
 
 To stop the stack, press Ctrl+C, then run `docker compose down`. To also delete the database, run `docker compose down -v`.
 
