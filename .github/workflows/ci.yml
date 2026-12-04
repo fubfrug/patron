@@ -1,0 +1,39 @@
+name: CI
+
+# A pull request to any branch runs CI, including phase branches, not only main.
+on:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: patron
+          POSTGRES_USER: patron
+          POSTGRES_PASSWORD: patron
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U patron -d patron"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PATRON_SECRET_KEY: ci-only-key
+      PATRON_DB_HOST: localhost
+      PATRON_DB_PASSWORD: patron
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - name: Ruff format
+        run: uv run ruff format --check .
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Import Linter
+        run: uv run lint-imports
+      - name: Tests
+        run: uv run pytest
