@@ -31,7 +31,9 @@ def add_gizmos_requiring_widgets(settings: Settings, admin_crm: Crm) -> None:
 
 def test_a_failing_merge_handler_changes_nothing(crm: Crm, widgets_installed: None) -> None:
     kept = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
-    absorbed = crm.create_contact({"kind": "person", "name": "María Ortega"})
+    absorbed = crm.create_contact(
+        {"kind": "person", "name": "María Ortega", "do_not_contact": True}
+    )
     crm.add_note(absorbed.id, "Gave at the spring gala.")
     crm.add_tag(absorbed.id, "Donor")
     audit_rows_before = AuditEntry.objects.count()
@@ -50,6 +52,7 @@ def test_a_failing_merge_handler_changes_nothing(crm: Crm, widgets_installed: No
     ]
     assert crm.contact_tags(absorbed.id) == ["Donor"]
     assert crm.contact_tags(kept.id) == []
+    assert crm.get_contact(kept.id).fields["do_not_contact"] is False
     assert AuditEntry.objects.count() == audit_rows_before
 
 

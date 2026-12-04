@@ -143,3 +143,17 @@ def test_the_kept_contacts_history_includes_the_absorbed_contacts_history(crm: C
         if entry.event_type == "contact.created"
     ]
     assert created == [kept.id, absorbed.id]
+
+
+@pytest.mark.parametrize("marked", ["kept", "absorbed"])
+def test_the_kept_contact_is_do_not_contact_when_either_contact_was(crm: Crm, marked: str) -> None:
+    contacts = {
+        role: crm.create_contact(
+            {"kind": "person", "name": "Maria Ortega", "do_not_contact": role == marked}
+        )
+        for role in ["kept", "absorbed"]
+    }
+
+    crm.merge_contacts(contacts["kept"].id, contacts["absorbed"].id)
+
+    assert crm.get_contact(contacts["kept"].id).fields["do_not_contact"] is True

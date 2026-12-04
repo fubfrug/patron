@@ -46,6 +46,7 @@ def move_records(kept_id: int, absorbed_id: int) -> None:
     Raises `MergeFailedError` when a plugin's records could not follow. The caller's
     transaction must then roll back, which undoes every move.
     """
+    _keep_do_not_contact(kept_id, absorbed_id)
     Note.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
     _move_tags(kept_id, absorbed_id)
     _move_relationships(kept_id, absorbed_id)
@@ -101,6 +102,15 @@ def absorbed_contact_ids(kept_id: int) -> list[int]:
     """Return the ids of every Contact the kept Contact absorbed, directly or in turn."""
     tombstones = ContactMerge.objects.filter(kept_contact_id=kept_id)
     return list(tombstones.values_list("absorbed_contact_id", flat=True))
+
+
+def _keep_do_not_contact(kept_id: int, absorbed_id: int) -> None:
+    """Mark the kept Contact do-not-contact if the absorbed Contact was, so no opt-out is lost.
+
+    The kept Contact's other fields stay as they are.
+    """
+    if Contact.objects.filter(pk=absorbed_id, do_not_contact=True).exists():
+        Contact.objects.filter(pk=kept_id).update(do_not_contact=True)
 
 
 def _move_tags(kept_id: int, absorbed_id: int) -> None:
