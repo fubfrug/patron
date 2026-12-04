@@ -48,12 +48,32 @@ def ldap_server(ldap: LdapSettings) -> Server:
     return Server(ldap.url, tls=tls, connect_timeout=TIMEOUT_SECONDS)
 
 
+def ldap_connection(ldap: LdapSettings, user: str, password: str) -> Connection:
+    """Return an unbound connection to the directory, upgraded with StartTLS if set.
+
+    It follows no referrals. ldap3 would otherwise bind to the referred host with the same
+    password, to any host and without TLS when the first connection used `ldaps://`.
+    """
+    connection = Connection(
+        ldap_server(ldap),
+        user=user,
+        password=password,
+        auto_referrals=False,
+        receive_timeout=TIMEOUT_SECONDS,
+        raise_exceptions=False,
+    )
+    if ldap.start_tls:
+        connection.open()
+        connection.start_tls()
+    return connection
+
+
 class LdapDirectory:
     """The LDAP adapter for one directory."""
 
     def __init__(self, ldap: LdapSettings, connect: Connect | None = None) -> None:
         self.settings = ldap
-        self._connect = connect or self._connect_over_tls
+        self._connect = connect or self._connect_to_directory
 
     def identity_for(self, username: str, password: str) -> ExternalIdentity:
         """Check the person's password and return who the directory says they are.
@@ -122,18 +142,8 @@ class LdapDirectory:
             requires_two_step=True,
         )
 
-    def _connect_over_tls(self, user: str, password: str) -> Connection:
-        connection = Connection(
-            ldap_server(self.settings),
-            user=user,
-            password=password,
-            receive_timeout=TIMEOUT_SECONDS,
-            raise_exceptions=False,
-        )
-        if self.settings.start_tls:
-            connection.open()
-            connection.start_tls()
-        return connection
+    def _connect_to_directory(self, user: str, password: str) -> Connection:
+        return ldap_connection(self.settings, user, password)
 
 
 def _values(entry: Entry, attribute: str) -> list[str]:

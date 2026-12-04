@@ -8,7 +8,7 @@ import pytest
 from ldap3 import MOCK_SYNC, Connection, Server
 
 from patron.core.external_identity import ExternalIdentity, SignInRefusedError
-from patron.core.ldap_directory import LdapDirectory, ldap_server
+from patron.core.ldap_directory import LdapDirectory, ldap_connection, ldap_server
 from patron.core.ldap_settings import LdapSettings, ldap_settings
 
 URL = "ldaps://ldap.example.org"
@@ -148,6 +148,19 @@ def test_start_tls_also_requires_a_valid_certificate() -> None:
 
     assert server.ssl is False
     assert server.tls.validate == ssl.CERT_REQUIRED
+
+
+def test_the_connection_follows_no_referrals() -> None:
+    """A referral could send the bind password to another host, maybe without TLS."""
+    connection = ldap_connection(settings_with(), SERVICE_DN, "service-secret")
+
+    assert connection.auto_referrals is False
+
+
+def test_the_bind_password_is_kept_exactly_with_its_spaces() -> None:
+    ldap = settings_with(PATRON_LDAP_BIND_PASSWORD="  service secret  ")
+
+    assert ldap.bind_password == "  service secret  "
 
 
 def test_no_url_means_ldap_is_off() -> None:

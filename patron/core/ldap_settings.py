@@ -62,7 +62,7 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
         name=environment.get("PATRON_LDAP_NAME", "your directory"),
         url=url,
         bind_dn=_required(environment, "PATRON_LDAP_BIND_DN"),
-        bind_password=_required(environment, "PATRON_LDAP_BIND_PASSWORD"),
+        bind_password=_required_password(environment, "PATRON_LDAP_BIND_PASSWORD"),
         user_search_base=_required(environment, "PATRON_LDAP_USER_SEARCH_BASE"),
         user_filter=user_filter,
         email_attribute=environment.get("PATRON_LDAP_EMAIL_ATTRIBUTE", DEFAULT_EMAIL_ATTRIBUTE),
@@ -74,5 +74,13 @@ def ldap_settings(environment: Mapping[str, str]) -> LdapSettings | None:
 def _required(environment: Mapping[str, str], name: str) -> str:
     value = environment.get(name, "").strip()
     if not value:
+        raise ValueError(f"LDAP sign-in needs {name}.")
+    return value
+
+
+def _required_password(environment: Mapping[str, str], name: str) -> str:
+    """Return the password exactly as set. Spaces at either end can be part of a password."""
+    value = environment.get(name, "")
+    if not value.strip():
         raise ValueError(f"LDAP sign-in needs {name}.")
     return value
