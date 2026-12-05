@@ -1,35 +1,36 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Patron{% endblock %}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem; }
-    label { display: block; margin-top: 0.75rem; font-weight: 600; }
-    input, select, textarea { width: 100%; box-sizing: border-box; padding: 0.4rem; font: inherit; }
-    input[type=checkbox] { width: auto; }
-    dt { font-weight: 600; margin-top: 0.5rem; }
-    dd { margin-left: 0; }
-    .warning { background: #fde2e1; color: #7a1712; padding: 0.5rem; font-weight: 700; }
-    .errorlist { color: #a3140d; }
-    /* Tap targets sized for a small screen, and lists that wrap instead of scrolling sideways. */
-    a, button { overflow-wrap: anywhere; }
-    button, input, select { min-height: 2.75rem; }
-    button { padding: 0.4rem 0.9rem; font: inherit; }
-    form.inline { display: inline; }
-    form.search { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    form.search label { flex-basis: 100%; }
-    form.search input { flex: 1 1 12rem; width: auto; }
-    ul.chips, ul.rows, ul.results { list-style: none; padding: 0; }
-    ul.chips li { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0.5rem 0.5rem 0; }
-    ul.rows li, ul.results li { display: flex; flex-wrap: wrap; justify-content: space-between;
-      align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
-    ul.results li { display: block; }
-  </style>
+  <link rel="stylesheet" href="{% static 'patron.css' %}">
 </head>
 <body>
-  <nav><a href="/">Patron</a></nav>
-  {% block content %}{% endblock %}
+  <header class="site-header">
+    <a class="brand" href="/">Patron</a>
+    {% if navigation_links %}
+      <nav aria-label="Main">
+        <ul>
+          {% for link in navigation_links %}
+            <li><a href="{{ link.url }}"{% if link.is_current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    {% endif %}
+    {% if user.is_authenticated %}
+      <div class="account">
+        <span>Signed in as <strong>{{ user.get_full_name|default:user.username }}</strong></span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit">Sign out</button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

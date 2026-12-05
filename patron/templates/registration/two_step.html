@@ -19,8 +19,4 @@
       <p><button type="submit">Turn on two-step sign-in</button></p>
     </form>
   {% endif %}
-  <form method="post" action="{% url 'logout' %}">
-    {% csrf_token %}
-    <button type="submit">Sign out</button>
-  </form>
 {% endblock %}

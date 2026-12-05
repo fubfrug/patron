@@ -25,6 +25,8 @@ COPY patron ./patron
 COPY deploy ./deploy
 
 RUN useradd --system --no-create-home patron
+# deploy/start.sh collects the static files here at each start, as the patron user.
+RUN mkdir /app/staticfiles && chown patron /app/staticfiles
 USER patron
 
 EXPOSE 8000
