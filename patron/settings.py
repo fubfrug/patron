@@ -29,6 +29,8 @@ ALLOWED_HOSTS = os.environ.get("PATRON_ALLOWED_HOSTS", "localhost,127.0.0.1").sp
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves the static files, such as the stylesheet, from gunicorn in every environment.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -50,6 +52,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
+                "patron.core.site_navigation.navigation",
             ],
         },
     },
@@ -94,6 +97,7 @@ CORE_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django.contrib.staticfiles",
     "django_otp",
     "django_otp.plugins.otp_totp",
     "patron.core",
@@ -132,6 +136,13 @@ OIDC = provider_settings(os.environ)
 
 # LDAP sign-in, or None when PATRON_LDAP_URL is not set. A broken setting stops startup.
 LDAP = ldap_settings(os.environ)
+
+# WhiteNoise serves the static files straight from the core and from each app in INSTALLED_APPS,
+# so an installed plugin's files are served too, with no collectstatic step. It lists them once,
+# at startup, because the installed plugins are only known then.
+STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "patron" / "static"]
+WHITENOISE_USE_FINDERS = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

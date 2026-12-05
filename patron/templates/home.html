@@ -1,11 +1,16 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>Patron</h1>
-  <p>Patron is running.</p>
   {% if user.is_authenticated %}
-    <p><a href="{% url 'search' %}">Find a Contact</a> · <a href="{% url 'new_contact' %}">Add a Contact</a> · <a href="{% url 'suggested_matches' %}">Suggested matches</a></p>
-    <p><a href="{% url 'roles' %}">Roles</a> · <a href="{% url 'groups' %}">Groups</a> · <a href="{% url 'plugins' %}">Plugins</a> · <a href="{% url 'contact_fields' %}">Contact fields</a> · <a href="{% url 'csv_import' %}">Import a CSV file</a></p>
+    {% if navigation_links %}
+      <ul class="rows">
+        {% for link in navigation_links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}
+      </ul>
+    {% else %}
+      <p>You have no Permissions yet. Ask an Admin to add you to a Group.</p>
+    {% endif %}
   {% else %}
+    <p>Patron is running.</p>
     <p><a href="{% url 'login' %}">Sign in</a></p>
   {% endif %}
 {% endblock %}

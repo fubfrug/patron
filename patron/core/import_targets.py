@@ -13,7 +13,7 @@ are refused raises `ValidationError`, which the import reports as a failed row.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -60,6 +60,11 @@ def offered_targets() -> list[ImportTarget]:
     """Return the targets of the core and of each enabled plugin, the core's first."""
     prefixes = granting_prefixes()
     return [target for plugin, target in _import_targets.values() if plugin in prefixes]
+
+
+def permitted_targets(held: Collection[str]) -> list[ImportTarget]:
+    """Return the offered targets whose Permission is in `held`."""
+    return [target for target in offered_targets() if target.permission in held]
 
 
 def offered_target(name: str) -> ImportTarget:

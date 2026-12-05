@@ -22,7 +22,7 @@ from patron.core.audit_actor import audited_transaction
 from patron.core.contact_matching import MatchOutcome, SuggestedMatchRecord
 from patron.core.contact_record import ContactRecord
 from patron.core.csv_rows import CsvFile, CsvRow, read_csv
-from patron.core.import_targets import ImportTarget, offered_target, offered_targets
+from patron.core.import_targets import ImportTarget, offered_target, permitted_targets
 from patron.core.models import ConfirmedImport
 
 if TYPE_CHECKING:
@@ -74,8 +74,7 @@ class ImportOperations:
 
     def import_targets(self) -> list[ImportTarget]:
         """Return the offered targets whose Permission the actor holds."""
-        held = self.permissions()
-        return [target for target in offered_targets() if target.permission in held]
+        return permitted_targets(self.permissions())
 
     def import_fields(self, target: str) -> dict[str, str]:
         """Return each field a column may map to, with its label, in the order pages show them."""
