@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{% if group %}{{ group.name }}{% else %}New Group{% endif %} · Patron{% endblock %}
+{% block content %}
+  <h1>{% if group %}{{ group.name }}{% else %}New Group{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Save</button></p>
+  </form>
+  <p><a href="{% url 'groups' %}">All Groups</a></p>
+{% endblock %}

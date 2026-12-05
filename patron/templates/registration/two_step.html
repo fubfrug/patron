@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Two-step sign-in · Patron{% endblock %}
+{% block content %}
+  <h1>Two-step sign-in</h1>
+  {% if is_on %}
+    <p>Two-step sign-in is on. Each sign-in asks for a code from your authenticator app.</p>
+    <p><a href="/">Continue</a></p>
+  {% else %}
+    {% if required %}
+      <p class="warning">One of your Roles requires two-step sign-in. Set it up to continue.</p>
+    {% endif %}
+    <p>Add this key to an authenticator app, such as 1Password or Google Authenticator:</p>
+    <p><code id="two-step-key">{{ key }}</code></p>
+    <p>Or open this link on the phone that has the app: <a href="{{ config_url }}">add to authenticator app</a></p>
+    <p>Then enter the code that the app shows.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <p><button type="submit">Turn on two-step sign-in</button></p>
+    </form>
+  {% endif %}
+{% endblock %}

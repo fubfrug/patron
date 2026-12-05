@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Enter your code · Patron{% endblock %}
+{% block content %}
+  <h1>Enter your code</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Sign in</button></p>
+  </form>
+{% endblock %}

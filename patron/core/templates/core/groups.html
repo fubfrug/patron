@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Groups · Patron{% endblock %}
+{% block content %}
+  <h1>Groups</h1>
+  <p>A Group holds Roles and members. Its members get every Permission of its Roles.</p>
+  <ul>
+    {% for group in groups %}
+      <li>
+        <a href="{% url 'group' group.id %}">{{ group.name }}</a>:
+        {{ group.roles.all|join:", "|default:"no Roles" }};
+        {{ group.member_count }} member{{ group.member_count|pluralize }}{% if group.directory_groups %};
+        managed by the directory groups {{ group.directory_groups|join:", " }}{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  <p><a href="{% url 'new_group' %}">Add a Group</a> · <a href="{% url 'roles' %}">Roles</a></p>
+{% endblock %}

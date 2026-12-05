@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ contact.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>{{ contact.heading }}</h1>
+  {% if contact.fields.do_not_contact %}<p class="warning">Do not contact</p>{% endif %}
+  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'merge_contacts' contact.id %}">Merge a duplicate</a> · {% if can_erase %}<a href="{% url 'erase_contact' contact.id %}">Erase</a> · {% endif %}<a href="{% url 'search' %}">Find a Contact</a></p>
+  {% for section in sections %}
+    <section>
+      <h2>{{ section.title }}</h2>
+      {% for item in section.items %}
+        {% if item.panel_template %}
+          {% include item.panel_template %}
+        {% else %}
+          <dl>
+            <dt>{{ item.label }}</dt>
+            <dd>{% if item.link %}<a href="{{ item.link }}">{{ item.value }}</a>{% else %}{{ item.value|linebreaksbr }}{% endif %}</dd>
+          </dl>
+        {% endif %}
+      {% endfor %}
+    </section>
+  {% endfor %}
+{% endblock %}

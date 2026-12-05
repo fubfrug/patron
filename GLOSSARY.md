@@ -10,6 +10,42 @@ An open-source CRM for organizations, with features added as plugins. The first 
 A person or organization the organization keeps a record of.
 _Avoid_: Record, constituent, person, entry
 
+**Tag**:
+A label staff put on a Contact to group it in a way the organization finds useful, such as "Precinct chair".
+_Avoid_: Label, category, segment
+
+**Relationship**:
+A link between two Contacts, such as spouse, employer, or household member, that shows on both Contacts.
+_Avoid_: Connection, link, household (as a record)
+
+**Note**:
+A dated remark about a Contact, kept with the person who wrote it. Adding a note never changes an older one.
+_Avoid_: Comment, memo, activity
+
+**Merge**:
+Folding a duplicate Contact into the Contact staff keep. The kept Contact takes every record of the absorbed Contact, from the core and from every plugin. The absorbed Contact's id then leads to the kept Contact.
+_Avoid_: Combine, dedupe, link
+
+**Erasure**:
+Removing a Contact's personal details to honor a request to be forgotten. The Contact keeps its name and mailing address, and each plugin keeps what the law requires. The audit trail records what was erased and when, but not the erased details.
+_Avoid_: Deletion, anonymization, purge
+
+**Sensitive**:
+Said of a field or a note that only people with `core:contact.read_sensitive` may read or write. For anyone else it is left out entirely, not shown blank. Every field that is not Sensitive is Standard.
+_Avoid_: Private, restricted, confidential
+
+**Custom field**:
+A text field an Admin adds to every Contact without writing code, such as "precinct". It is Standard or Sensitive like any core field.
+_Avoid_: User-defined field, extra field, attribute
+
+**Contact page layout**:
+The named sections of the Contact page, and the fields and panels in each one, in the order an Admin chose. People and organizations each have one.
+_Avoid_: Template, form layout, view
+
+**Panel**:
+A block of the Contact page that shows more than one field, such as the notes. The core or a plugin offers it, and it appears only where an Admin places it in a Contact page layout.
+_Avoid_: Widget, card, tab
+
 **Suggested match**:
 A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
 _Avoid_: Duplicate, possible dupe
@@ -24,9 +60,36 @@ _Avoid_: Right, privilege, policy
 A named set of Permissions.
 _Avoid_: Profile, policy
 
+**Preset Role**:
+A Role that the core or a plugin ships as a read-only template. An Admin clones it to change it, so an upgrade never overwrites the organization's changes.
+_Avoid_: Default role, built-in role
+
 **Group**:
 A set of users that holds one or more Roles. Users get Permissions only through Groups.
 _Avoid_: Team, department
+
+**Local account**:
+A user account whose password Patron itself checks, as opposed to one that signs in through OIDC or LDAP.
+_Avoid_: Native account, password account
+
+**Directory group**:
+A group in an outside directory, such as an OIDC provider or LDAP, that an Admin maps to a Group. Each directory sign-in adds or removes the person from that Group to match.
+_Avoid_: External group, IdP group
+
+**External account**:
+A user account that signs in through an OIDC or LDAP directory. Patron knows it by the directory's issuer and subject, not by its email address.
+_Avoid_: SSO account, federated account
+
+**Invitation**:
+An Admin's offer to one email address to create a Local account, or to make a first sign-in through OIDC. It is sent as a single-use link that expires.
+_Avoid_: Invite code, sign-up link
+
+**Two-step sign-in**:
+Signing in with a password and then a code from an authenticator app (TOTP). An Admin can require it for a Role.
+_Avoid_: 2FA, MFA, OTP (except in code that names the TOTP standard or the `django-otp` library)
+**Notice**:
+A message the system leaves for Admins to review, such as when an upgrade adds a Permission to a preset Role they cloned. An Admin dismisses it once reviewed.
+_Avoid_: Alert, warning
 
 ### Plugins
 
@@ -43,8 +106,12 @@ The versioned set of extension points a plugin may use: its own tables, Contact 
 _Avoid_: Plugin API, hooks
 
 **Plugin manifest**:
-The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, requested Permissions, settings, and whether it needs a Webhook inbox.
+The file in which a plugin declares its name, kind, supported Plugin contract versions, required plugins, the Permissions it defines and the ones it requests, settings, preset Roles, whether it needs a Webhook inbox, and its retention notice.
 _Avoid_: Plugin config, descriptor
+
+**Import target**:
+A kind of record a CSV import can bring in, such as Contacts. The core offers Contacts, and a plugin may register its own. Each one lists the fields a column can fill.
+_Avoid_: Importer, import type, destination
 
 **Command**:
 One operation a plugin offers, a read or a write, declared together with the Permission it needs.

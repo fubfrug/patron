@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Roles · Patron{% endblock %}
+{% block content %}
+  <h1>Roles</h1>
+  {% for notice in notices %}
+    <form method="post" action="{% url 'dismiss_notice' notice.id %}" class="warning">
+      {% csrf_token %}
+      <p>{{ notice.message }}</p>
+      <button type="submit">Dismiss</button>
+    </form>
+  {% endfor %}
+  <p>A Role is a named set of Permissions. Preset Roles are read-only: clone one to change it.</p>
+  <ul>
+    {% for role in roles %}
+      <li><a href="{% url 'role' role.id %}">{{ role.name }}</a>{% if role.is_preset %} (Preset){% endif %}{% if role.requires_two_step %} (requires two-step sign-in){% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p><a href="{% url 'new_role' %}">Add a Role</a> · <a href="{% url 'groups' %}">Groups</a></p>
+{% endblock %}
