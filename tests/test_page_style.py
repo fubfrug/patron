@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from django.test import Client
 from django.urls import get_resolver
@@ -69,6 +71,20 @@ NOT_PAGES = {
 }
 
 
+# The patron package's templates. A panel is a part that a page includes, not a page.
+TEMPLATE_ROOT = Path(__file__).resolve().parent.parent / "patron"
+NOT_PAGE_TEMPLATES = {"base.html"}
+
+
+def page_templates() -> list[Path]:
+    templates = sorted(TEMPLATE_ROOT.glob("**/templates/**/*.html"))
+    return [
+        path
+        for path in templates
+        if path.name not in NOT_PAGE_TEMPLATES and not path.name.endswith("_panel.html")
+    ]
+
+
 @pytest.fixture
 def maria(admin_crm: Crm) -> ContactRecord:
     return admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
@@ -78,6 +94,16 @@ def test_the_smoke_test_covers_every_url_name() -> None:
     names = {name for name in get_resolver().reverse_dict if isinstance(name, str)}
 
     assert names == {*SIGNED_IN_PAGES, *SIGNED_OUT_PAGES, *NOT_PAGES}
+
+
+def test_every_page_template_extends_the_base() -> None:
+    """Some pages render only after a POST or mid sign-in, so check every page template too."""
+    templates = page_templates()
+
+    names = {path.name for path in templates}
+    assert {"sign_in_code.html", "csv_import_report.html", "404.html"} <= names
+    for path in templates:
+        assert path.read_text().startswith('{% extends "base.html" %}'), path
 
 
 @pytest.mark.parametrize("name", sorted(SIGNED_IN_PAGES))
