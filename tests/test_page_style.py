@@ -2,25 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-from django.core.management import call_command
 from django.test import Client
 from django.urls import get_resolver
 from pytest_django.fixtures import Settings
 
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
-from patron.core.ldap_settings import LdapSettings
+from tests.test_ldap_sign_in import LDAP_SETTINGS
 
-LDAP_SETTINGS = LdapSettings(
-    name="Example Directory",
-    url="ldaps://ldap.example.org",
-    bind_dn="cn=patron,dc=example,dc=org",
-    bind_password="bind-secret",
-    user_search_base="ou=people,dc=example,dc=org",
-)
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
 # Each URL name a page answers a GET with, and the path the smoke test opens for it. `{contact}`,
@@ -117,13 +107,8 @@ def test_each_signed_out_page_links_the_stylesheet(
     assert response.text.count(STYLESHEET_LINK) == 1
 
 
-def test_the_app_serves_the_collected_stylesheet(
-    db: None, settings: Settings, tmp_path: Path
-) -> None:
-    settings.STATIC_ROOT = tmp_path
-    call_command("collectstatic", interactive=False, verbosity=0)
-
-    response = Client().get("/static/patron.css")
+def test_the_app_serves_the_stylesheet(client: Client, db: None) -> None:
+    response = client.get("/static/patron.css")
 
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/css")

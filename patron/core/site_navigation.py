@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from django.http import HttpRequest
 from django.urls import reverse
 
 from patron.core.crm import Crm
+from patron.core.import_targets import permitted_targets
 from patron.core.permissions import ACCESS_MANAGE, CONTACT_READ, CONTACT_WRITE, PLUGIN_MANAGE
 
 
@@ -18,20 +20,26 @@ class NavigationLink:
     is_current: bool
 
 
-# Each page as (label, URL name, the Permission it needs), in header order.
-CONTACT_PAGES = (
-    ("Find a Contact", "search", CONTACT_READ),
-    ("Add a Contact", "new_contact", CONTACT_WRITE),
-    ("Suggested matches", "suggested_matches", CONTACT_READ),
-)
-# The import page has no single Permission: it opens for anyone who may import any target.
-IMPORT_PAGE = ("Import a CSV file", "csv_import")
-SETUP_PAGES = (
-    ("Contact fields", "contact_fields", ACCESS_MANAGE),
-    ("Roles", "roles", ACCESS_MANAGE),
-    ("Groups", "groups", ACCESS_MANAGE),
-    ("Invitations", "invitations", ACCESS_MANAGE),
-    ("Plugins", "plugins", PLUGIN_MANAGE),
+def _holds(permission: str) -> Callable[[Collection[str]], bool]:
+    return lambda held: permission in held
+
+
+def _may_import(held: Collection[str]) -> bool:
+    """The import page opens for anyone who may import any target, so it has no one Permission."""
+    return bool(permitted_targets(held))
+
+
+# Each page as (label, URL name, whether a user with these Permissions may open it), in order.
+PAGES = (
+    ("Find a Contact", "search", _holds(CONTACT_READ)),
+    ("Add a Contact", "new_contact", _holds(CONTACT_WRITE)),
+    ("Suggested matches", "suggested_matches", _holds(CONTACT_READ)),
+    ("Import a CSV file", "csv_import", _may_import),
+    ("Contact fields", "contact_fields", _holds(ACCESS_MANAGE)),
+    ("Roles", "roles", _holds(ACCESS_MANAGE)),
+    ("Groups", "groups", _holds(ACCESS_MANAGE)),
+    ("Invitations", "invitations", _holds(ACCESS_MANAGE)),
+    ("Plugins", "plugins", _holds(PLUGIN_MANAGE)),
 )
 
 
@@ -39,17 +47,9 @@ def navigation(request: HttpRequest) -> dict[str, list[NavigationLink]]:
     """Template context processor: `navigation_links` for a signed-in user, else nothing."""
     if not request.user.is_authenticated:
         return {}
-    return {"navigation_links": _links_for(request)}
-
-
-def _links_for(request: HttpRequest) -> list[NavigationLink]:
-    crm = Crm(request.user)
-    held = crm.permissions()
-    pages = [(label, name) for label, name, needed in CONTACT_PAGES if needed in held]
-    if crm.import_targets():
-        pages.append(IMPORT_PAGE)
-    pages += [(label, name) for label, name, needed in SETUP_PAGES if needed in held]
-    return [_link(request, label, name) for label, name in pages]
+    held = Crm(request.user).permissions()
+    links = [_link(request, label, name) for label, name, opens in PAGES if opens(held)]
+    return {"navigation_links": links}
 
 
 def _link(request: HttpRequest, label: str, url_name: str) -> NavigationLink:

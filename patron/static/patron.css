@@ -24,6 +24,7 @@
   --radius: 0.375rem;
   --gap: 1rem;
   --control-height: 3rem;
+  --small-control-height: 2.75rem; /* Still a 44px tap target. */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -215,7 +216,7 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.75rem;
+  min-height: var(--small-control-height);
   font-weight: 400;
 }
 
@@ -255,7 +256,8 @@ textarea[aria-invalid="true"] {
   font-weight: 600;
 }
 
-/* Buttons. The first kind submits a form. Buttons in a row of results are quieter. */
+/* Buttons. A filled button submits a form. Buttons in the header and in lists are quiet and
+   smaller, so they do not compete with the page's main action. */
 
 button {
   min-height: var(--control-height);
@@ -275,14 +277,11 @@ button:hover {
 .site-header button,
 ul.rows button,
 ul.chips button {
+  min-height: var(--small-control-height);
+  padding: 0.25rem 0.75rem;
   background: transparent;
   color: var(--accent);
   border-color: var(--control);
-}
-
-.site-header button {
-  min-height: 2.75rem;
-  padding: 0.25rem 0.75rem;
 }
 
 /* Search forms: the field and its button share one row when they fit. */
@@ -347,17 +346,16 @@ ul.chips {
 
 ul.rows li,
 ul.results li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+ul.rows li {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-ul.results li {
-  display: block;
 }
 
 ul.chips li {
@@ -372,7 +370,6 @@ ul.chips li {
 }
 
 ul.chips button {
-  min-height: 2.75rem;
   border-radius: 999px;
 }
 

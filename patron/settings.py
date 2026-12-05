@@ -137,11 +137,12 @@ OIDC = provider_settings(os.environ)
 # LDAP sign-in, or None when PATRON_LDAP_URL is not set. A broken setting stops startup.
 LDAP = ldap_settings(os.environ)
 
-# `deploy/start.sh` collects the static files of the core and its plugins into STATIC_ROOT at
-# each start, so an installed plugin's files are served too.
+# WhiteNoise serves the static files straight from the core and from each app in INSTALLED_APPS,
+# so an installed plugin's files are served too, with no collectstatic step. It lists them once,
+# at startup, because the installed plugins are only known then.
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "patron" / "static"]
-STATIC_ROOT = BASE_DIR / "staticfiles"
+WHITENOISE_USE_FINDERS = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

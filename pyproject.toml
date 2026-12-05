@@ -46,9 +46,6 @@ max-complexity = 7
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
 testpaths = ["tests"]
-# WhiteNoise warns when STATIC_ROOT is missing. Tests run without collectstatic, except the one
-# test that collects into its own directory.
-filterwarnings = ["ignore:No directory at:UserWarning"]
 
 # The plugin boundary contracts of ADR 0003 arrive with the core's published interface.
 # Import Linter refuses to run with no contracts, so this one holds the place until then.
