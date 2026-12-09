@@ -1,0 +1,2 @@
+{% comment %}The link to the Notes tab that ends the Overview's notes and the notes panel.{% endcomment %}
+<p class="area-link"><a href="{% url 'contact_notes' contact.id %}{{ query_suffix }}">{% if contact.notes %}All {{ contact.notes|length }} note{{ contact.notes|length|pluralize }}{% else %}Add a note{% endif %}</a></p>

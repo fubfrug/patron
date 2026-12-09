@@ -78,13 +78,13 @@ def _list_pane(
     With no search, the pane on a Contact page lists only the open Contact.
     """
     query = request.GET.get("q", "")
-    if query.strip():
+    has_search = bool(query.strip())
+    contacts = [open_contact] if open_contact else []
+    if has_search:
         contacts = crm.search_contacts(query)
-    else:
-        contacts = [open_contact] if open_contact else []
     return {
         "query": query,
-        "query_suffix": f"?{urlencode({'q': query})}" if query.strip() else "",
+        "query_suffix": f"?{urlencode({'q': query})}" if has_search else "",
         "pane_contacts": contacts,
         "more_not_shown": len(contacts) == SEARCH_RESULT_LIMIT,
     }

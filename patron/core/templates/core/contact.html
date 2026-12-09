@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if tab.label != "Overview" %}{{ tab.label }} · {% endif %}{{ contact.heading }} · Patron{% endblock %}
+{% block title %}{% for shown in tabs %}{% if shown.is_current and not forloop.first %}{{ shown.label }} · {% endif %}{% endfor %}{{ contact.heading }} · Patron{% endblock %}
 {% block layout %}split{% endblock %}
 {% block content %}
   {% include "core/contact_list_pane.html" with open_contact=contact %}

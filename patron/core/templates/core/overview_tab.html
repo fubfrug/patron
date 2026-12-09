@@ -2,10 +2,10 @@
 <section class="area" aria-labelledby="overview-notes">
   <h2 id="overview-notes">Notes</h2>
   {% include "core/note_list_part.html" with notes=contact.notes|slice:":3" %}
-  <p class="area-link">{% if contact.notes %}<a href="{% url 'contact_notes' contact.id %}{{ query_suffix }}">All {{ contact.notes|length }} note{{ contact.notes|length|pluralize }}</a>{% else %}<a href="{% url 'contact_notes' contact.id %}{{ query_suffix }}">Add a note</a>{% endif %}</p>
+  {% include "core/notes_link_part.html" %}
 </section>
 <section class="area" aria-labelledby="overview-relationships">
   <h2 id="overview-relationships">Relationships</h2>
   {% include "core/relationship_list_part.html" with links=relationships|slice:":5" %}
-  <p class="area-link">{% if relationships %}<a href="{% url 'contact_relationships' contact.id %}{{ query_suffix }}">All {{ relationships|length }} Relationship{{ relationships|length|pluralize }}</a>{% else %}<a href="{% url 'contact_relationships' contact.id %}{{ query_suffix }}">Add a relationship</a>{% endif %}</p>
+  <p class="area-link"><a href="{% url 'contact_relationships' contact.id %}{{ query_suffix }}">{% if relationships %}All {{ relationships|length }} Relationship{{ relationships|length|pluralize }}{% else %}Add a relationship{% endif %}</a></p>
 </section>
