@@ -1,19 +1,22 @@
-<ul class="chips">
-  {% for tag in tags %}
-    <li>
-      {{ tag }}
-      <form method="post" action="{% url 'remove_tag' contact.id %}" class="inline">
-        {% csrf_token %}
-        <input type="hidden" name="name" value="{{ tag }}">
-        <button type="submit" aria-label="Remove the tag {{ tag }}">Remove</button>
-      </form>
-    </li>
-  {% empty %}
-    <li>No tags</li>
-  {% endfor %}
-</ul>
-<form method="post" action="{% url 'add_tag' contact.id %}">
-  {% csrf_token %}
-  {{ tag_form.as_div }}
-  <p><button type="submit">Add tag</button></p>
-</form>
+{% comment %}The tags panel in the inspector: each tag links to a search for it.{% endcomment %}
+<p class="tags">{% for tag in tags %}<a href="{% url 'search' %}?q={{ tag|urlencode }}">{{ tag }}</a>{% if not forloop.last %}, {% endif %}{% empty %}No tags{% endfor %}</p>
+<details class="change-tags"{% if tag_form.errors %} open{% endif %}>
+  <summary>Change tags</summary>
+  <form method="post" action="{% url 'add_tag' contact.id %}">
+    {% csrf_token %}
+    {{ tag_form.as_div }}
+    <p><button type="submit">Add tag</button></p>
+  </form>
+  {% if tags %}
+    <form method="post" action="{% url 'remove_tag' contact.id %}">
+      {% csrf_token %}
+      <div>
+        <label for="remove-tag">Tag to remove</label>
+        <select id="remove-tag" name="name">
+          {% for tag in tags %}<option>{{ tag }}</option>{% endfor %}
+        </select>
+      </div>
+      <p><button type="submit">Remove tag</button></p>
+    </form>
+  {% endif %}
+</details>

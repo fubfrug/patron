@@ -1,0 +1,13 @@
+{% comment %}A list of notes, newest first, each with its date and author.{% endcomment %}
+{% if notes %}
+  <ol class="note-list">
+    {% for note in notes %}
+      <li>
+        <p class="note-meta">{{ note.written_at|date:"M j, Y" }} · {{ note.author.get_full_name|default:note.author.username }}{% if note.is_sensitive %} · <strong>Sensitive</strong>{% endif %}</p>
+        <p>{{ note.text|linebreaksbr }}</p>
+      </li>
+    {% endfor %}
+  </ol>
+{% else %}
+  <p class="empty-area">No notes yet.</p>
+{% endif %}

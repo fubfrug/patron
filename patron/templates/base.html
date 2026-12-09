@@ -8,28 +8,76 @@
   <link rel="stylesheet" href="{% static 'patron.css' %}">
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/">Patron</a>
-    {% if navigation_links %}
-      <nav aria-label="Main">
-        <ul>
-          {% for link in navigation_links %}
-            <li><a href="{{ link.url }}"{% if link.is_current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
-          {% endfor %}
-        </ul>
-      </nav>
-    {% endif %}
+  <a class="skip-link" href="#main">Skip to the page</a>
+  <header class="main-menu">
+    <div class="menu-bar">
+      <a class="brand" href="/">Patron</a>
+      {% if user.is_authenticated %}
+        <button type="button" class="menu-toggle" aria-expanded="true" aria-controls="main-menu-body" aria-label="Main menu" title="Main menu">{% include "icons/panel-left.html" %}{% include "icons/menu.html" %}</button>
+      {% endif %}
+    </div>
     {% if user.is_authenticated %}
-      <div class="account">
-        <span>Signed in as <strong>{{ user.get_full_name|default:user.username }}</strong></span>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit">Sign out</button>
-        </form>
+      <div class="menu-body" id="main-menu-body">
+        {% if navigation_groups %}
+          <nav aria-label="Main">
+            {% for group in navigation_groups %}
+              <p class="menu-group" id="menu-group-{{ forloop.counter }}">{{ group.title }}</p>
+              <ul aria-labelledby="menu-group-{{ forloop.counter }}">
+                {% for link in group.links %}
+                  <li><a href="{{ link.url }}" aria-label="{{ link.label }}" title="{{ link.label }}"{% if link.is_current %} aria-current="page"{% endif %}>{% include link.icon_template %}<span class="menu-label">{{ link.label }}</span></a></li>
+                {% endfor %}
+              </ul>
+            {% endfor %}
+          </nav>
+        {% endif %}
+        <div class="account">
+          <p class="menu-label">Signed in as <strong>{{ user.get_full_name|default:user.username }}</strong></p>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" aria-label="Sign out" title="Sign out">{% include "icons/log-out.html" %}<span class="menu-label">Sign out</span></button>
+          </form>
+        </div>
       </div>
+      <script>
+        // Collapses the main menu to an icon rail, and remembers the choice. At phone width the
+        // same button opens and closes the menu, which starts closed and is not remembered.
+        (() => {
+          const STORAGE_KEY = "patron.menu";
+          const button = document.querySelector(".menu-toggle");
+          const phoneWidth = matchMedia("(max-width: 759.98px)");
+
+          const rememberedChoice = () => {
+            try {
+              return localStorage.getItem(STORAGE_KEY);
+            } catch {
+              return null;
+            }
+          };
+
+          const showMenu = (open) => {
+            document.documentElement.dataset.menu = open ? "open" : "closed";
+            button.setAttribute("aria-expanded", String(open));
+          };
+
+          const resetMenu = () => showMenu(!phoneWidth.matches && rememberedChoice() !== "closed");
+
+          button.addEventListener("click", () => {
+            const open = button.getAttribute("aria-expanded") !== "true";
+            showMenu(open);
+            if (phoneWidth.matches) return;
+            try {
+              localStorage.setItem(STORAGE_KEY, open ? "open" : "closed");
+            } catch {
+              // Private browsing may refuse storage. The menu still works for this page.
+            }
+          });
+          phoneWidth.addEventListener("change", resetMenu);
+          resetMenu();
+        })();
+      </script>
     {% endif %}
   </header>
-  <main>
+  <main id="main" class="{% block layout %}record{% endblock %}">
     {% block content %}{% endblock %}
   </main>
 </body>

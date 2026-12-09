@@ -1,0 +1,8 @@
+<h2 class="visually-hidden">Notes</h2>
+<form method="post" action="{% url 'contact_notes' contact.id %}" class="note-form">
+  {% csrf_token %}
+  {{ note_form.text.as_field_group }}
+  {% if can_write_sensitive %}{{ note_form.sensitive.as_field_group }}{% endif %}
+  <p><button type="submit">Add note</button></p>
+</form>
+{% include "core/note_list_part.html" with notes=contact.notes %}

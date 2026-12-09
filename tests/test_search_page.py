@@ -27,7 +27,7 @@ def test_the_search_page_lists_matches_with_how_to_greet_them(
     response = staff_client.get("/contacts/", {"q": "ortega"})
 
     assert response.status_code == 200
-    assert f'href="/contacts/{maria.id}/"' in response.text
+    assert f'href="/contacts/{maria.id}/?q=ortega"' in response.text
     assert "Judge Ortega" in response.text
     assert 'href="tel:817-555-0100"' in response.text
     assert "Bob Smith" not in response.text

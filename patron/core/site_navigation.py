@@ -1,4 +1,4 @@
-"""The links in the header of every signed-in page: one for each page the user may open."""
+"""The main menu of every signed-in page: a link to each page the user may open, in groups."""
 
 from __future__ import annotations
 
@@ -12,12 +12,38 @@ from patron.core.crm import Crm
 from patron.core.import_targets import permitted_targets
 from patron.core.permissions import ACCESS_MANAGE, CONTACT_READ, CONTACT_WRITE, PLUGIN_MANAGE
 
+# The menu's groups, in the order it shows them: the core's pages first, then Admin pages.
+CONTACTS_GROUP = "Contacts"
+ADMIN_GROUP = "Admin"
+GROUP_ORDER = (CONTACTS_GROUP, ADMIN_GROUP)
+
+
+@dataclass(frozen=True)
+class Page:
+    """One page in the main menu, and whether a user with these Permissions may open it.
+
+    `icon` names a template in `patron/templates/icons/`, without its `.html` extension.
+    """
+
+    label: str
+    url_name: str
+    icon: str
+    group: str
+    opens: Callable[[Collection[str]], bool]
+
 
 @dataclass(frozen=True)
 class NavigationLink:
     label: str
     url: str
+    icon_template: str
     is_current: bool
+
+
+@dataclass(frozen=True)
+class NavigationGroup:
+    title: str
+    links: tuple[NavigationLink, ...]
 
 
 def _holds(permission: str) -> Callable[[Collection[str]], bool]:
@@ -29,29 +55,45 @@ def _may_import(held: Collection[str]) -> bool:
     return bool(permitted_targets(held))
 
 
-# Each page as (label, URL name, whether a user with these Permissions may open it), in order.
+# Each page in the order the menu shows it within its group.
 PAGES = (
-    ("Find a Contact", "search", _holds(CONTACT_READ)),
-    ("Add a Contact", "new_contact", _holds(CONTACT_WRITE)),
-    ("Suggested matches", "suggested_matches", _holds(CONTACT_READ)),
-    ("Import a CSV file", "csv_import", _may_import),
-    ("Contact fields", "contact_fields", _holds(ACCESS_MANAGE)),
-    ("Roles", "roles", _holds(ACCESS_MANAGE)),
-    ("Groups", "groups", _holds(ACCESS_MANAGE)),
-    ("Invitations", "invitations", _holds(ACCESS_MANAGE)),
-    ("Plugins", "plugins", _holds(PLUGIN_MANAGE)),
+    Page("Find a Contact", "search", "search", CONTACTS_GROUP, _holds(CONTACT_READ)),
+    Page("Add a Contact", "new_contact", "user-plus", CONTACTS_GROUP, _holds(CONTACT_WRITE)),
+    Page(
+        "Suggested matches", "suggested_matches", "git-merge", CONTACTS_GROUP, _holds(CONTACT_READ)
+    ),
+    Page("Import a CSV file", "csv_import", "file-up", CONTACTS_GROUP, _may_import),
+    Page(
+        "Contact fields", "contact_fields", "text-cursor-input", ADMIN_GROUP, _holds(ACCESS_MANAGE)
+    ),
+    Page("Roles", "roles", "shield", ADMIN_GROUP, _holds(ACCESS_MANAGE)),
+    Page("Groups", "groups", "users", ADMIN_GROUP, _holds(ACCESS_MANAGE)),
+    Page("Invitations", "invitations", "mail", ADMIN_GROUP, _holds(ACCESS_MANAGE)),
+    Page("Plugins", "plugins", "puzzle", ADMIN_GROUP, _holds(PLUGIN_MANAGE)),
 )
 
 
-def navigation(request: HttpRequest) -> dict[str, list[NavigationLink]]:
-    """Template context processor: `navigation_links` for a signed-in user, else nothing."""
+def navigation(request: HttpRequest) -> dict[str, list[NavigationGroup]]:
+    """Template context processor: `navigation_groups` for a signed-in user, else nothing.
+
+    A group with no page the user may open is left out.
+    """
     if not request.user.is_authenticated:
         return {}
     held = Crm(request.user).permissions()
-    links = [_link(request, label, name) for label, name, opens in PAGES if opens(held)]
-    return {"navigation_links": links}
+    groups = []
+    for title in GROUP_ORDER:
+        pages = [page for page in PAGES if page.group == title and page.opens(held)]
+        if pages:
+            groups.append(NavigationGroup(title, tuple(_link(request, page) for page in pages)))
+    return {"navigation_groups": groups}
 
 
-def _link(request: HttpRequest, label: str, url_name: str) -> NavigationLink:
-    url = reverse(url_name)
-    return NavigationLink(label=label, url=url, is_current=request.path == url)
+def _link(request: HttpRequest, page: Page) -> NavigationLink:
+    url = reverse(page.url_name)
+    return NavigationLink(
+        label=page.label,
+        url=url,
+        icon_template=f"icons/{page.icon}.html",
+        is_current=request.path == url,
+    )
