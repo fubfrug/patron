@@ -451,16 +451,18 @@ main.split {
 }
 
 /*
- * The Contact page: the header, the inspector, the tabs, and the open tab. The inspector is a
- * 300px column on the right, and moves above the tabs when the record column is narrow.
+ * The Contact page: the header, the Key figures row, the inspector, the tabs, and the open
+ * tab. The inspector is a 300px column on the right, and moves above the tabs when the record
+ * column is narrow. With no Key figures, the row's grid track is empty and takes no space.
  */
 
 .contact {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--inspector-width);
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   grid-template-areas:
     "header inspector"
+    "figures inspector"
     "tabs inspector"
     "body inspector";
   min-height: 100dvh;
@@ -476,6 +478,75 @@ main.split {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0;
+}
+
+/*
+ * Key figures: one value per column between rules, with no boxes. When the row is too narrow
+ * for five, as at phone width or beside a crowded list pane, it wraps to two per line.
+ */
+.key-figures {
+  container: key-figures / inline-size;
+  grid-area: figures;
+  padding: 1.25rem 2rem 0;
+}
+
+.key-figures dl {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 0;
+  border-block: 1px solid var(--rule);
+}
+
+.key-figures dl > div {
+  min-width: 0;
+  padding: 0.75rem;
+}
+
+.key-figures dl > div:first-child {
+  padding-inline-start: 0;
+}
+
+.key-figures dl > div + div {
+  border-inline-start: 1px solid var(--rule);
+}
+
+.key-figures dt {
+  font-size: 0.78125rem; /* 12.5px */
+}
+
+/*
+ * A value and its note each keep to one line, and a long one is cut with an ellipsis. The
+ * inspector shows a field's whole value.
+ */
+.key-figures dd {
+  overflow: clip;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.figure-value {
+  font-size: 1.1875rem; /* 19px */
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-note {
+  color: var(--muted);
+  font-size: 0.78125rem; /* 12.5px */
+}
+
+/* A figure that starts a line has no rule on its left. */
+@container key-figures (max-width: 42rem) {
+  .key-figures dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+
+  .key-figures dl > div:nth-child(odd) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
 }
 
 .inspector {
@@ -576,6 +647,7 @@ main.split {
     grid-template-rows: auto;
     grid-template-areas:
       "header"
+      "figures"
       "inspector"
       "tabs"
       "body";
@@ -583,6 +655,7 @@ main.split {
   }
 
   .record-header,
+  .key-figures,
   .tabs,
   .tab-body {
     padding-inline: 1rem;

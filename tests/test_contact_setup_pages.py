@@ -122,3 +122,40 @@ def test_clearing_every_sensitive_field_and_emptying_a_layout_both_save(
     assert emptied.status_code == 302
     assert all(not field.is_sensitive for field in admin_crm.field_settings())
     assert admin_crm.contact_layout("person") == ()
+
+
+def test_an_admin_places_key_figures_on_the_layout_page(admin_client: Client, crm: Crm) -> None:
+    saved = admin_client.post(
+        "/setup/layout/person/",
+        {
+            "layout": "# Reach her\nphone\n",
+            "key_figures": "core:last_note\nphone\ncore:contact_since\n",
+        },
+    )
+    layout_page = admin_client.get("/setup/layout/person/").text
+
+    assert saved.status_code == 302
+    assert crm.contact_key_figures("person") == ("core:last_note", "phone", "core:contact_since")
+    assert "core:last_note\nphone\ncore:contact_since" in layout_page
+
+
+def test_a_sixth_key_figure_shows_the_error_and_saves_nothing(
+    admin_client: Client, crm: Crm
+) -> None:
+    six = "core:contact_since\ncore:last_note\nphone\nemail\ncity\nstate\n"
+
+    response = admin_client.post(
+        "/setup/layout/person/", {"layout": "# Reach her\nphone\n", "key_figures": six}
+    )
+
+    assert response.status_code == 200
+    assert "Place at most 5 Key figures. You placed 6." in response.text
+    assert crm.contact_layout("person")[0][0] == "Details"
+    assert crm.contact_key_figures("person") == ()
+
+
+def test_the_layout_page_lists_the_key_figures_an_admin_may_place(admin_client: Client) -> None:
+    page = admin_client.get("/setup/layout/person/").text
+
+    assert "<code>core:contact_since</code></dt><dd>Contact since (Key figure)" in page
+    assert "<code>core:last_note</code></dt><dd>Last note (Key figure)" in page

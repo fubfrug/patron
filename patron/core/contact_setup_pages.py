@@ -19,12 +19,18 @@ from patron.core.contact_layout import SectionSpec, offered_items
 from patron.core.contact_setup import FieldSetting
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
+from patron.core.key_figures import MAX_KEY_FIGURES
 from patron.core.models import Contact
 from patron.core.permissions import ACCESS_MANAGE
 
 LAYOUT_HELP = (
     "Start each section with a line such as # Reach her. Under it, put one item name per line,"
     " in the order the page shows them. An item that is in no section is not shown."
+)
+
+KEY_FIGURES_HELP = (
+    "The row above the tabs. Put one Key figure or field name per line, in the order the row"
+    f" shows them, up to {MAX_KEY_FIGURES}. Leave it empty to show no row."
 )
 
 
@@ -51,8 +57,18 @@ class LayoutForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 20}), help_text=LAYOUT_HELP, required=False
     )
 
+    key_figures = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": MAX_KEY_FIGURES}),
+        help_text=KEY_FIGURES_HELP,
+        required=False,
+    )
+
     def clean_layout(self) -> list[SectionSpec]:
         return parse_layout(self.cleaned_data["layout"])
+
+    def clean_key_figures(self) -> list[str]:
+        lines = (line.strip() for line in self.cleaned_data["key_figures"].splitlines())
+        return [line for line in lines if line]
 
 
 @login_required
@@ -96,9 +112,15 @@ def contact_layout_page(request: HttpRequest, kind: str) -> HttpResponse:
     crm.require(ACCESS_MANAGE)
     if kind not in Contact.Kind.values:
         raise Http404(kind)
-    initial = {"layout": layout_text(crm.contact_layout(kind))}
+    initial = {
+        "layout": layout_text(crm.contact_layout(kind)),
+        "key_figures": "\n".join(crm.contact_key_figures(kind)),
+    }
     form = LayoutForm(request.POST or None, initial=initial)
-    saved = save_or_add_errors(form, lambda data: crm.set_contact_layout(kind, data["layout"]))
+    saved = save_or_add_errors(
+        form,
+        lambda data: crm.set_contact_layout(kind, data["layout"], key_figures=data["key_figures"]),
+    )
     if saved is not None:
         return redirect("contact_layout", kind=kind)
     context = {
