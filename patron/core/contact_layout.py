@@ -101,7 +101,7 @@ def layout_sections(kind: str, sections: Sequence[SectionSpec]) -> list[LayoutSe
     if kind not in Contact.Kind.values:
         raise ValidationError(f"{kind} is not a kind of Contact.")
     placed = [name for _, item_names in sections for name in item_names]
-    figures = sorted(name for name in placed if name in placeable_key_figure_names())
+    figures = sorted(set(placed) & placeable_key_figure_names())
     if figures:
         raise ValidationError(f"Place Key figures in the Key figures row: {', '.join(figures)}.")
     _refuse_unknown(placed, offered_items())
@@ -131,7 +131,8 @@ def check_key_figure_row(item_names: Sequence[str]) -> None:
     offered = offered_items()
     panels = sorted(name for name in item_names if name in offered and offered[name].is_panel)
     if panels:
-        raise ValidationError(f"Place panels in a section, not the Key figures row: {panels[0]}.")
+        names = ", ".join(panels)
+        raise ValidationError(f"Place panels in a section, not the Key figures row: {names}.")
     _refuse_unknown(item_names, {*offered, *placeable_key_figure_names()})
     _refuse_placed_twice(item_names)
 

@@ -13,7 +13,7 @@ show. A Key figure shows only where an Admin places it in the Contact page layou
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -81,7 +81,7 @@ def placeable_key_figure_names() -> frozenset[str]:
     return frozenset(figure.name for figure in _key_figures_of(installed))
 
 
-def _key_figures_of(plugins: frozenset[str] | set[str]) -> list[KeyFigure]:
+def _key_figures_of(plugins: Collection[str]) -> list[KeyFigure]:
     return [figure for plugin, figure in _key_figures.values() if plugin in plugins]
 
 
