@@ -57,7 +57,7 @@ def test_the_row_shows_the_key_figures_in_the_admins_order(
     admin_crm: Crm, staff_client: Client, maria: int
 ) -> None:
     admin_crm.set_contact_layout(
-        "person", [DETAILS], key_figures=["phone", "contact_since", "last_note"]
+        "person", [DETAILS], key_figures=["phone", "core:contact_since", "core:last_note"]
     )
     admin_crm.add_note(maria, "Wants a yard sign")
 
@@ -70,7 +70,7 @@ def test_the_row_shows_the_key_figures_in_the_admins_order(
 def test_contact_since_shows_the_day_the_contact_was_created(
     admin_crm: Crm, staff_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["contact_since"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["core:contact_since"])
 
     assert _today() in _row(staff_client, maria)
 
@@ -78,7 +78,7 @@ def test_contact_since_shows_the_day_the_contact_was_created(
 def test_last_note_shows_the_date_and_author_of_the_newest_note(
     admin_crm: Crm, crm: Crm, staff_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["last_note"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["core:last_note"])
     admin_crm.add_note(maria, "Met at the fish fry")
     crm.add_note(maria, "Wants a yard sign")
 
@@ -92,7 +92,7 @@ def test_last_note_shows_the_date_and_author_of_the_newest_note(
 def test_last_note_skips_a_sensitive_note_the_reader_may_not_see(
     admin_crm: Crm, crm: Crm, volunteer_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["last_note"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["core:last_note"])
     admin_crm.add_note(maria, "Met at the fish fry")
     crm.add_note(maria, "Going through a divorce", sensitive=True)
 
@@ -105,7 +105,7 @@ def test_last_note_skips_a_sensitive_note_the_reader_may_not_see(
 def test_a_sensitive_field_is_hidden_and_the_row_closes_up(
     admin_crm: Crm, admin_user: User, volunteer_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["contact_since", "phone"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["core:contact_since", "phone"])
     admin_crm.set_field_sensitive("phone", sensitive=True)
     admin_client = Client()
     admin_client.force_login(admin_user)
@@ -119,7 +119,7 @@ def test_a_sensitive_field_is_hidden_and_the_row_closes_up(
 def test_the_row_does_not_show_when_the_reader_may_see_none_of_it(
     admin_crm: Crm, crm: Crm, volunteer_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["phone", "last_note"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["phone", "core:last_note"])
     admin_crm.set_field_sensitive("phone", sensitive=True)
     crm.add_note(maria, "Going through a divorce", sensitive=True)
 
@@ -131,13 +131,13 @@ def test_the_row_does_not_show_when_the_reader_may_see_none_of_it(
 def test_a_field_with_no_value_drops_out_of_the_row(
     admin_crm: Crm, staff_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["email", "contact_since"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["email", "core:contact_since"])
 
     assert _labels(_row(staff_client, maria)) == ["Contact since"]
 
 
 def test_organizations_have_their_own_row(admin_crm: Crm, crm: Crm, staff_client: Client) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["contact_since"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["core:contact_since"])
     acme = crm.create_contact({"kind": "organization", "name": "Acme"}).id
 
     assert _row(staff_client, acme) == ""
@@ -150,7 +150,7 @@ def _widget_count(crm: Crm, record: ContactRecord) -> Figure:
     return Figure("3", note="Last one in March")
 
 
-WIDGET_COUNT = KeyFigure("widget_count", "Widgets", "widgets:widget.read", _widget_count)
+WIDGET_COUNT = KeyFigure("widgets:count", "Widgets", "widgets:widget.read", _widget_count)
 
 
 @pytest.fixture
@@ -174,7 +174,7 @@ def test_a_plugin_offers_a_key_figure_through_the_catalog(
     admin_crm: Crm, widget_reader_client: Client, maria: int
 ) -> None:
     admin_crm.set_contact_layout(
-        "person", [DETAILS], key_figures=["contact_since", "widget_count", "phone"]
+        "person", [DETAILS], key_figures=["core:contact_since", "widgets:count", "phone"]
     )
 
     row = _row(widget_reader_client, maria)
@@ -187,7 +187,7 @@ def test_a_plugin_offers_a_key_figure_through_the_catalog(
 def test_a_reader_without_the_plugins_permission_does_not_see_its_key_figure(
     admin_crm: Crm, volunteer_client: Client, maria: int
 ) -> None:
-    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["widget_count", "phone"])
+    admin_crm.set_contact_layout("person", [DETAILS], key_figures=["widgets:count", "phone"])
 
     assert _labels(_row(volunteer_client, maria)) == ["Phone"]
 
@@ -196,7 +196,7 @@ def test_a_reader_without_the_plugins_permission_does_not_see_its_key_figure(
 def test_a_disabled_plugins_key_figure_drops_out_and_comes_back_in_place(
     admin_crm: Crm, widget_reader_client: Client, maria: int
 ) -> None:
-    placed = ["contact_since", "widget_count", "phone"]
+    placed = ["core:contact_since", "widgets:count", "phone"]
     admin_crm.set_contact_layout("person", [DETAILS], key_figures=placed)
 
     admin_crm.disable_plugin("widgets")

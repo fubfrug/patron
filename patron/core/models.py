@@ -321,9 +321,6 @@ class KeyFigureRow(models.Model):
     class Meta:
         db_table = "key_figure_rows"
 
-    def __str__(self) -> str:
-        return self.contact_kind
-
 
 class AuditEntry(models.Model):
     """One row of the audit trail, written only by the PostgreSQL audit trigger.

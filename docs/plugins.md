@@ -202,14 +202,14 @@ def count_widgets(crm: Crm, record: ContactRecord) -> Figure | None:
     return Figure(str(count), note="Last one in March") if count else None
 
 
-WIDGETS_COUNT = KeyFigure("widgets_count", "Widgets", "widgets:widget.read", count_widgets)
+WIDGETS_COUNT = KeyFigure("widgets:count", "Widgets", "widgets:widget.read", count_widgets)
 ```
 
 Then call `register_key_figure("widgets", WIDGETS_COUNT)` in your `AppConfig.ready()`.
 
 These rules apply to every Key figure:
 
-- The name is unique across every field, panel, and Key figure. Start it with your plugin's name, such as `widgets_count`.
+- The name starts with your plugin's name and a colon, such as `widgets:count`. Patron refuses any other name. No field has a colon in its name, so your Key figure never clashes with one.
 - Patron shows your Key figure only where an Admin placed it, and only to people who hold its `permission`.
 - `read` gets the Contact as its reader may see it. Return `None` when there is nothing to show, and the row closes up.
 - While your plugin is disabled, its Key figures drop out of the row. They come back in place when an Admin enables your plugin again.

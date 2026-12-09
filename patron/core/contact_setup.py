@@ -21,7 +21,6 @@ from patron.core.contact_layout import (
     section_spec,
 )
 from patron.core.contact_record import hidden_field_names
-from patron.core.key_figures import placeable_key_figure_names
 from patron.core.models import Contact, CustomField, KeyFigureRow, LayoutSection, SensitiveField
 from patron.core.permissions import ACCESS_MANAGE, CONTACT_READ
 
@@ -58,11 +57,7 @@ class ContactSetupOperations:
         self.require(ACCESS_MANAGE)
         # A Contact column's name is taken too, even one staff never set, such as the
         # `custom_values` column itself: the history names columns and fields alike.
-        taken = {
-            *offered_items(),
-            *placeable_key_figure_names(),
-            *(column.name for column in Contact._meta.get_fields()),
-        }
+        taken = {*offered_items(), *(column.name for column in Contact._meta.get_fields())}
         if name in taken:
             raise ValidationError({"name": f"Another field or panel is already named {name}."})
         custom_field = CustomField(name=name, label=label)
