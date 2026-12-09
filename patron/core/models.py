@@ -309,6 +309,22 @@ class LayoutSection(models.Model):
         return self.title
 
 
+class KeyFigureRow(models.Model):
+    """The Key figures an Admin placed at the top of the Contact page for one Contact kind.
+
+    Each name is a Key figure or a field, as the layout's catalog of offered items names it.
+    """
+
+    contact_kind = models.CharField(max_length=20, choices=Contact.Kind.choices, unique=True)
+    item_names = ArrayField(models.CharField(max_length=100), default=list, blank=True)
+
+    class Meta:
+        db_table = "key_figure_rows"
+
+    def __str__(self) -> str:
+        return self.contact_kind
+
+
 class AuditEntry(models.Model):
     """One row of the audit trail, written only by the PostgreSQL audit trigger.
 

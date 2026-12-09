@@ -15,12 +15,14 @@ from patron.core.audit_actor import audited_transaction
 from patron.core.contact_fields import contact_field_names
 from patron.core.contact_layout import (
     SectionSpec,
+    check_key_figure_row,
     layout_sections,
     offered_items,
     section_spec,
 )
 from patron.core.contact_record import hidden_field_names
-from patron.core.models import Contact, CustomField, LayoutSection, SensitiveField
+from patron.core.key_figures import placeable_key_figure_names
+from patron.core.models import Contact, CustomField, KeyFigureRow, LayoutSection, SensitiveField
 from patron.core.permissions import ACCESS_MANAGE, CONTACT_READ
 
 
@@ -35,7 +37,7 @@ class FieldSetting:
 
 class ContactSetupOperations:
     """Operations that shape every Contact: which fields exist, which are Sensitive, and where
-    each field and panel sits on the Contact page."""
+    each field, panel, and Key figure sits on the Contact page."""
 
     # `Crm` supplies these two.
     _audit_actor: str
@@ -56,7 +58,11 @@ class ContactSetupOperations:
         self.require(ACCESS_MANAGE)
         # A Contact column's name is taken too, even one staff never set, such as the
         # `custom_values` column itself: the history names columns and fields alike.
-        taken = {*offered_items(), *(column.name for column in Contact._meta.get_fields())}
+        taken = {
+            *offered_items(),
+            *placeable_key_figure_names(),
+            *(column.name for column in Contact._meta.get_fields()),
+        }
         if name in taken:
             raise ValidationError({"name": f"Another field or panel is already named {name}."})
         custom_field = CustomField(name=name, label=label)
@@ -72,7 +78,7 @@ class ContactSetupOperations:
         return [
             FieldSetting(item.name, item.label, item.name in sensitive)
             for item in offered_items().values()
-            if not item.is_panel
+            if item.is_field
         ]
 
     def set_sensitive_fields(self, field_names: Collection[str]) -> frozenset[str]:
@@ -91,15 +97,34 @@ class ContactSetupOperations:
         sections = LayoutSection.objects.filter(contact_kind=kind).order_by("position")
         return tuple(section_spec(section) for section in sections)
 
+    def contact_key_figures(self, kind: str) -> tuple[str, ...]:
+        """Return the names in the Key figures row for one Contact kind, in order."""
+        self.require(CONTACT_READ)
+        row = KeyFigureRow.objects.filter(contact_kind=kind).first()
+        return tuple(row.item_names) if row else ()
+
     def set_contact_layout(
-        self, kind: str, sections: Sequence[SectionSpec]
+        self,
+        kind: str,
+        sections: Sequence[SectionSpec],
+        *,
+        key_figures: Sequence[str] | None = None,
     ) -> tuple[SectionSpec, ...]:
-        """Replace the whole Contact page layout for one Contact kind."""
+        """Replace the Contact page layout for one Contact kind.
+
+        `key_figures` replaces the Key figures row too, in order. None leaves the row as it is.
+        """
         self.require(ACCESS_MANAGE)
         rows = layout_sections(kind, sections)
+        if key_figures is not None:
+            check_key_figure_row(key_figures)
         with audited_transaction(self._audit_actor):
             LayoutSection.objects.filter(contact_kind=kind).delete()
             LayoutSection.objects.bulk_create(rows)
+            if key_figures is not None:
+                KeyFigureRow.objects.update_or_create(
+                    contact_kind=kind, defaults={"item_names": list(key_figures)}
+                )
         return tuple(section_spec(row) for row in rows)
 
 

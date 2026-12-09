@@ -22,7 +22,7 @@ from patron.core.contact_fields import (
     CORE_CONTACT_FIELDS,
     CUSTOM_VALUE_MAX_LENGTH,
 )
-from patron.core.contact_layout import arrange, offered_items
+from patron.core.contact_layout import arrange, key_figure_row, offered_items
 from patron.core.contact_merge import kept_contact_id
 from patron.core.contact_record import ContactRecord
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
@@ -201,6 +201,7 @@ def _render_contact(
         "tab": tab,
         "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
         "sections": arrange(contact, crm.contact_layout(kind)),
+        "key_figures": key_figure_row(crm, contact, crm.contact_key_figures(kind)),
         "tags": crm.contact_tags(contact.id),
         "relationships": relationships,
         # Relationship ids rise as they are added, so the highest ids are the newest.

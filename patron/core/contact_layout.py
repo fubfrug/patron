@@ -1,22 +1,35 @@
 """The Contact page layout: the items an Admin may place, and a Contact arranged by layout.
 
-An item is a field or a panel. The catalog of offered items is the one place that knows
-where items come from: core fields, custom fields, and core panels today. Plugin fields and
-panels join the catalog with the Plugin contract, and like every item they appear only where
-an Admin places them.
+An item is a field, a panel, or a Key figure. The catalog of offered items is the one place
+that knows where items come from: core fields, custom fields, core panels, and the Key
+figures of the core and of enabled plugins. Plugin fields and panels join the catalog with
+the Plugin contract, and like every item they appear only where an Admin places them.
+
+Fields and panels go in the layout's sections. Key figures and fields go in the Key figures
+row above the tabs.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.utils.text import capfirst
 
 from patron.core.contact_fields import CORE_CONTACT_FIELDS, custom_field_labels
 from patron.core.contact_record import ContactRecord
+from patron.core.key_figures import (
+    MAX_KEY_FIGURES,
+    KeyFigure,
+    offered_key_figures,
+    placeable_key_figure_names,
+)
 from patron.core.models import Contact, LayoutSection
+
+if TYPE_CHECKING:
+    from patron.core.crm import Crm
 
 # One section of a layout: its title, and the names of its items in order.
 type SectionSpec = tuple[str, tuple[str, ...]]
@@ -27,19 +40,25 @@ LINKED_FIELDS = {"email": "mailto:", "phone": "tel:"}
 
 @dataclass(frozen=True)
 class OfferedItem:
-    """A field or panel an Admin may place. A panel names the template that draws it.
+    """A field, panel, or Key figure an Admin may place.
 
-    A field with a link scheme shows its value as a link, such as `tel:` for a phone.
+    A panel names the template that draws it. A field with a link scheme shows its value as
+    a link, such as `tel:` for a phone. A Key figure carries what reads its value.
     """
 
     name: str
     label: str
     panel_template: str = ""
     link_scheme: str = ""
+    key_figure: KeyFigure | None = None
 
     @property
     def is_panel(self) -> bool:
         return bool(self.panel_template)
+
+    @property
+    def is_field(self) -> bool:
+        return not self.is_panel and self.key_figure is None
 
 
 CORE_PANELS = (
@@ -60,7 +79,12 @@ def offered_items() -> dict[str, OfferedItem]:
         for name in CORE_CONTACT_FIELDS
     ]
     custom_fields = [OfferedItem(name, label) for name, label in custom_field_labels().items()]
-    return {item.name: item for item in [*core_fields, *custom_fields, *CORE_PANELS]}
+    key_figures = [
+        OfferedItem(figure.name, figure.label, key_figure=figure)
+        for figure in offered_key_figures()
+    ]
+    items = [*core_fields, *custom_fields, *CORE_PANELS, *key_figures]
+    return {item.name: item for item in items}
 
 
 def section_spec(section: LayoutSection) -> SectionSpec:
@@ -71,18 +95,17 @@ def layout_sections(kind: str, sections: Sequence[SectionSpec]) -> list[LayoutSe
     """Check a whole layout for one Contact kind, and return its unsaved rows.
 
     Raises:
-        ValidationError: the kind is unknown, an item is not offered, an item is placed
-            twice, or a section title is blank or too long.
+        ValidationError: the kind is unknown, an item is not offered or is a Key figure, an
+            item is placed twice, or a section title is blank or too long.
     """
     if kind not in Contact.Kind.values:
         raise ValidationError(f"{kind} is not a kind of Contact.")
     placed = [name for _, item_names in sections for name in item_names]
-    unknown = sorted(set(placed) - set(offered_items()))
-    if unknown:
-        raise ValidationError(f"Nothing offers these items: {', '.join(unknown)}.")
-    twice = sorted({name for name in placed if placed.count(name) > 1})
-    if twice:
-        raise ValidationError(f"Place each item once. Placed more than once: {', '.join(twice)}.")
+    figures = sorted(name for name in placed if name in placeable_key_figure_names())
+    if figures:
+        raise ValidationError(f"Place Key figures in the Key figures row: {', '.join(figures)}.")
+    _refuse_unknown(placed, offered_items())
+    _refuse_placed_twice(placed)
     rows = [
         LayoutSection(contact_kind=kind, position=position, title=title, item_names=list(names))
         for position, (title, names) in enumerate(sections)
@@ -90,6 +113,39 @@ def layout_sections(kind: str, sections: Sequence[SectionSpec]) -> list[LayoutSe
     for row in rows:
         _check_section(row)
     return rows
+
+
+def check_key_figure_row(item_names: Sequence[str]) -> None:
+    """Check the names an Admin placed in the Key figures row: Key figures and fields.
+
+    A Key figure of a disabled plugin may stay in the row, so it comes back in place.
+
+    Raises:
+        ValidationError: more than five names, a panel, a name nothing offers, or a name
+            placed twice.
+    """
+    if len(item_names) > MAX_KEY_FIGURES:
+        raise ValidationError(
+            f"Place at most {MAX_KEY_FIGURES} Key figures. You placed {len(item_names)}."
+        )
+    offered = offered_items()
+    panels = sorted(name for name in item_names if name in offered and offered[name].is_panel)
+    if panels:
+        raise ValidationError(f"Place panels in a section, not the Key figures row: {panels[0]}.")
+    _refuse_unknown(item_names, {*offered, *placeable_key_figure_names()})
+    _refuse_placed_twice(item_names)
+
+
+def _refuse_unknown(placed: Sequence[str], placeable: Collection[str]) -> None:
+    unknown = sorted(set(placed) - set(placeable))
+    if unknown:
+        raise ValidationError(f"Nothing offers these items: {', '.join(unknown)}.")
+
+
+def _refuse_placed_twice(placed: Sequence[str]) -> None:
+    twice = sorted({name for name in placed if placed.count(name) > 1})
+    if twice:
+        raise ValidationError(f"Place each item once. Placed more than once: {', '.join(twice)}.")
 
 
 def _check_section(row: LayoutSection) -> None:
@@ -104,12 +160,14 @@ def _check_section(row: LayoutSection) -> None:
 
 @dataclass(frozen=True)
 class ShownItem:
-    """One item of the Contact page as its reader sees it: a field's value, or a panel."""
+    """One item of the Contact page as its reader sees it: a field's value, a panel, or a
+    Key figure's value and note."""
 
     label: str
     value: object = ""
     link: str = ""
     panel_template: str = ""
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -143,3 +201,39 @@ def _shown_item(record: ContactRecord, item: OfferedItem) -> ShownItem | None:
     value = record.display[item.name]
     link = f"{item.link_scheme}{value}" if item.link_scheme else ""
     return ShownItem(item.label, value, link)
+
+
+def key_figure_row(
+    crm: Crm, record: ContactRecord, item_names: Sequence[str]
+) -> tuple[ShownItem, ...]:
+    """Return the Key figures row as its reader sees it, in the Admin's order.
+
+    A field shows as in a section. A Key figure shows when the reader holds its Permission and
+    it has a value. Anything else is left out and the row closes up, as is a name nothing
+    offers any more, such as a disabled plugin's Key figure.
+    """
+    offered = offered_items()
+    permissions = crm.permissions()
+    shown = []
+    for name in item_names:
+        item = offered.get(name)
+        if item is None or item.is_panel:
+            continue
+        figure = _shown_figure(crm, record, item, permissions)
+        if figure is not None:
+            shown.append(figure)
+    return tuple(shown)
+
+
+def _shown_figure(
+    crm: Crm, record: ContactRecord, item: OfferedItem, permissions: frozenset[str]
+) -> ShownItem | None:
+    key_figure = item.key_figure
+    if key_figure is None:
+        return _shown_item(record, item)
+    if key_figure.permission not in permissions:
+        return None
+    figure = key_figure.read(crm, record)
+    if figure is None:
+        return None
+    return ShownItem(item.label, figure.value, note=figure.note)
