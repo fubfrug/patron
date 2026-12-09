@@ -14,6 +14,10 @@ _Avoid_: Record, constituent, person, entry
 A pair of Contacts the system thinks are the same, waiting for staff to confirm or reject.
 _Avoid_: Duplicate, possible dupe
 
+**Key figure**:
+One value about a Contact, shown in the row at the top of the Contact page, such as "Given in 2026". The core and plugins offer Key figures, and an Admin places them.
+_Avoid_: Stat, metric, KPI, widget
+
 ### Access
 
 **Permission**:
@@ -39,7 +43,7 @@ A plugin that connects one outside service, such as ActBlue, and reaches CRM dat
 _Avoid_: Connector, sync, bridge
 
 **Plugin contract**:
-The versioned set of extension points a plugin may use: its own tables, Contact page fields and panels, Permissions, digest sections, import targets, and handlers for merge and erase.
+The versioned set of extension points a plugin may use: its own tables; Contact page fields, panels, and Key figures; Permissions; digest sections; import targets; and handlers for merge and erase.
 _Avoid_: Plugin API, hooks
 
 **Plugin manifest**:

@@ -45,16 +45,35 @@ so staff rarely need to open another tab.
 
 1. **Header:** the Contact's name, one line of key facts, and the actions. The main action is the
    one filled button, such as Edit.
-2. **Tabs:** Overview first, then one tab per area, such as Notes or Donations. A tab shows its
+2. **Key figures:** a row of up to five values that an Admin chooses, such as lifetime giving,
+   the last Donation, or the Membership. See [Key figures](#key-figures).
+3. **Tabs:** Overview first, then one tab per area, such as Notes or Donations. A tab shows its
    count when it has one: `Notes 8`.
-3. **Overview body:** a notice for anything due, such as a Membership ending, then the newest
+4. **Overview body:** a notice for anything due, such as a Membership ending, then the newest
    few rows from each area. Each area ends with a link to its tab: `All 12 Donations`.
-4. **Inspector:** the sections an Admin placed with the Contact page layout, in the Admin's order.
+5. **Inspector:** the sections an Admin placed with the Contact page layout, in the Admin's order.
    It shows the form of address, contact details, contact preferences, Membership, tags, and
    Relationships.
 
 A Feature plugin adds a tab and an Overview area for its records. It does not add a new kind of
 page.
+
+### Key figures
+
+The Key figures row sits between the header and the tabs. It shows only what an Admin placed
+with the Contact page layout, so the core never assumes that Donations or any other plugin is
+installed. [ADR 0008](../adr/0008-key-figures-are-offered-items.md) records why.
+
+| Part | Style |
+|---|---|
+| Row | A 1px `--rule` line above and below. Each figure after the first has a `--rule` line on its left. No boxes. |
+| Label | 12.5px, weight 600, `--muted` |
+| Value | 19px, weight 700, tabular numbers |
+| Note | 12.5px, `--muted`, one line. Optional. |
+
+If a reader may not see a Key figure, or its plugin is disabled, the row closes up. If an Admin
+placed no Key figures, the row does not appear. At phone width the row wraps to two figures per
+line.
 
 ## The main menu
 
