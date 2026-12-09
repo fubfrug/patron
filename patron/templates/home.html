@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Patron</h1>
+  {% if user.is_authenticated %}
+    {% if navigation_links %}
+      <ul class="rows">
+        {% for link in navigation_links %}<li><a href="{{ link.url }}">{{ link.label }}</a></li>{% endfor %}
+      </ul>
+    {% else %}
+      <p>You have no Permissions yet. Ask an Admin to add you to a Group.</p>
+    {% endif %}
+  {% else %}
+    <p>Patron is running.</p>
+    <p><a href="{% url 'login' %}">Sign in</a></p>
+  {% endif %}
+{% endblock %}

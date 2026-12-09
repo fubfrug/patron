@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Plugins · Patron{% endblock %}
+{% block content %}
+  <h1>Plugins</h1>
+  <p>Patron found these plugins. A plugin does nothing until you install it.</p>
+  <ul>
+    {% for plugin in plugins %}
+      <li>
+        <a href="{% url 'plugin' plugin.name %}">{{ plugin.name }}</a>
+        {% if plugin.kind %}({{ plugin.kind }}){% endif %}: {{ plugin.state }}
+        {% if plugin.refusal %}<p class="warning">This plugin will not start. {{ plugin.refusal }}</p>{% endif %}
+      </li>
+    {% empty %}
+      <li>Patron found no plugins.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

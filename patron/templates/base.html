@@ -1,0 +1,36 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Patron{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'patron.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Patron</a>
+    {% if navigation_links %}
+      <nav aria-label="Main">
+        <ul>
+          {% for link in navigation_links %}
+            <li><a href="{{ link.url }}"{% if link.is_current %} aria-current="page"{% endif %}>{{ link.label }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    {% endif %}
+    {% if user.is_authenticated %}
+      <div class="account">
+        <span>Signed in as <strong>{{ user.get_full_name|default:user.username }}</strong></span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit">Sign out</button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<ul class="rows">
+  {% for link in relationships %}
+    <li>
+      <span>{{ link.label }}: <a href="{% url 'contact' link.contact.id %}">{{ link.contact.heading }}</a></span>
+      <form method="post" action="{% url 'remove_relationship' contact.id link.relationship_id %}" class="inline">
+        {% csrf_token %}
+        <button type="submit" aria-label="Remove the relationship with {{ link.contact.heading }}">Remove</button>
+      </form>
+    </li>
+  {% empty %}
+    <li>No relationships</li>
+  {% endfor %}
+</ul>
+<p><a href="{% url 'new_relationship' contact.id %}">Add a relationship</a></p>

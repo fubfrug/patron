@@ -8,6 +8,7 @@ An open-source CRM core with plugins. Donations is the first Feature plugin.
 - **Design overview:** [docs/design/architecture.html](./docs/design/architecture.html).
 - **Design language:** read [docs/design/design-language.md](./docs/design/design-language.md) before you write a template or change the stylesheet.
 - **Compliance facts:** [docs/research/tec-actblue-square.md](./docs/research/tec-actblue-square.md).
+- **Browser support:** Baseline Widely available. Pages are server-rendered Django templates that extend `patron/templates/base.html` and share one stylesheet, `patron/static/patron.css`. Use no CSS framework, no front-end build step, and no JavaScript dependency. Call the `modern-web-guidance` skill before you write HTML or CSS.
 
 ## Agent skills
 

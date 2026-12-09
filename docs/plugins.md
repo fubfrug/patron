@@ -1,0 +1,203 @@
+# Writing a plugin
+
+> **Critical invariant:** a Feature plugin runs inside Patron's process, so it can read and
+> change all data. Patron warns an Admin before installing a third-party Feature plugin. Do not
+> design a plugin that depends on Admins skipping that warning.
+> See [ADR 0003](./adr/0003-crm-core-with-plugins.md).
+
+This page is for a plugin author. It describes the `plugin.toml` manifest, how Patron finds a
+plugin, and what an Admin can do with it once it is found.
+
+## The manifest
+
+Put a `plugin.toml` file in your plugin's top-level package, next to `__init__.py`. Patron reads
+it without importing your package.
+
+```toml
+name = "widgets"                 # also the entry point name and the Permission prefix
+kind = "feature"                 # "feature" or "integration"
+contract_versions = [1]          # the Plugin contract versions the plugin works with
+requires = []                    # plugins that must be installed and enabled first
+requested_permissions = ["core:contact.read"]   # what the plugin needs an Admin to approve
+webhook_inbox = false            # whether the core keeps a Webhook inbox for the plugin
+retention_notice = "Keep widget records for two years after the last change."
+
+[permissions]
+"widgets:widget.read" = "Read widgets"
+
+[settings.greeting]
+description = "The text shown above the widget list."
+secret = false                   # an Admin can write a secret setting but never read it back
+
+[preset_roles]
+"Widget reader" = ["widgets:widget.read", "core:contact.read"]
+```
+
+| Key | Required | Rule |
+|---|---|---|
+| `name` | Yes | Lowercase letters, digits, and underscores, starting with a letter. Not `core`. |
+| `kind` | Yes | `feature` or `integration`. |
+| `contract_versions` | Yes | A non-empty list of whole numbers. |
+| `requires` | No | A list of plugin names. A plugin cannot require itself. |
+| `webhook_inbox` | No | `true` or `false`. The default is `false`. |
+| `retention_notice` | No | Text that Patron shows the Admin before it deletes the plugin's data. |
+| `permissions` | No | The Permissions the plugin defines. Each name is `<name>:resource.action`, with a description. |
+| `requested_permissions` | No | Permissions the plugin needs: core Permissions, its own, or those of a plugin in `requires`. |
+| `settings` | No | Each setting has a `description` and an optional `secret` flag. |
+| `preset_roles` | No | Each preset Role lists Permissions from this manifest or the core. |
+
+Patron refuses a manifest with an unknown key, so a typo does not go unnoticed.
+
+## How Patron finds a plugin
+
+Register your package under the `patron.plugins` entry point group. The entry point name must
+match `name` in the manifest.
+
+```toml
+# Your plugin's pyproject.toml
+[project.entry-points."patron.plugins"]
+widgets = "widgets"
+```
+
+At startup, Patron checks every plugin it finds. It refuses a plugin, logs why, and shows the
+reason on the Plugins page when:
+
+- the package has no `plugin.toml`, or the manifest breaks a rule above
+- the entry point name and the manifest `name` differ
+- another plugin already uses the name
+- `contract_versions` holds neither the core's current Plugin contract version nor the one
+  before it
+
+Discovery never imports a plugin's package or its parent packages. A refused plugin never
+becomes a Django app.
+
+Patron loads an accepted Feature plugin as a Django app, and runs its migrations, only when one
+of these is true:
+
+- Patron ships the plugin.
+- An Admin installed the plugin, and so accepted the full-access warning.
+
+A third-party Feature plugin therefore starts at the first restart after an Admin installs it.
+The plugin's page says so until then.
+
+## What an Admin can do
+
+An Admin needs the `core:plugin.manage` Permission. The Plugins page lists every plugin that
+Patron found.
+
+| Action | What happens |
+|---|---|
+| Install | Patron creates the plugin's preset Roles. A third-party Feature plugin needs the Admin to accept a warning first. |
+| Disable | The plugin's Permissions grant nothing. Its data and Roles stay. |
+| Enable | The plugin's Permissions work again, and its data is back. |
+| Export | The Admin downloads every row of the plugin's own tables as JSON. |
+| Remove | After the Admin accepts the retention warning, Patron deletes the plugin's data and preset Roles, and takes its Permissions out of every Role. |
+
+A plugin counts as first-party only when its package sits inside the `patron` package.
+
+## Merge and erase handlers
+
+Your plugin's records must follow a Contact through a merge and an erasure:
+
+| Operation | What Patron does to the core's records | What your handler does |
+|---|---|---|
+| Merge | Moves notes, tags, and Relationships to the kept Contact | Moves your records to the kept Contact |
+| Erasure | Deletes notes, tags, and Relationships, and clears every field but the kind, name, and mailing address | Erases what your plugin may, and keeps what the law requires |
+
+Register each handler once, when Django loads your plugin:
+
+```python
+from django.apps import AppConfig
+
+from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
+
+
+def move_widgets(kept_id: int, absorbed_id: int) -> None:
+    Widget.objects.filter(contact_id=absorbed_id).update(contact_id=kept_id)
+
+
+def erase_widgets(contact_id: int) -> None:
+    Widget.objects.filter(contact_id=contact_id).update(nickname="")
+
+
+class WidgetsConfig(AppConfig):
+    name = "widgets"
+
+    def ready(self) -> None:
+        register_merge_handler("widgets", move_widgets)
+        register_erase_handler("widgets", erase_widgets, audit_columns={"widgets": ["nickname"]})
+```
+
+These rules apply to every handler:
+
+- The handler runs inside the operation's transaction, after the plugins your plugin `requires`.
+- The handler runs while your plugin is installed, even when an Admin has disabled it.
+- If the handler raises an exception, the whole operation rolls back. Staff see "Merge failed"
+  or "Erase failed".
+- The handler does no outside I/O, such as email or HTTP calls. The operation can still roll
+  back after the handler returns.
+- A table with a foreign key to the Contact must use `on_delete=models.PROTECT`. Then a
+  merge handler that misses a record makes the merge fail instead of losing the record.
+
+An erasure also blanks the erased values in the earlier audit rows. Name each audited column
+your erase handler erases in `audit_columns`, by table. Patron then blanks those columns'
+values in every audit row of the erased Contact, and in the rows of the Contacts it absorbed
+in a merge. Each row keeps its actor, time, event type, and every other column. Leave out a
+column the law requires you to keep, so its history stays whole.
+
+## Import targets
+
+An import target is a kind of record an Admin can bring in from a CSV file. The core offers Contacts. Your plugin can offer its own, such as Donations. An Admin then picks your target on the import page, maps the file's columns to your fields, reads a dry run, and confirms.
+
+Register your target once, when Django loads your plugin:
+
+```python
+from collections.abc import Mapping
+
+from patron.core.contact_matching import MatchResult
+from patron.core.crm import Crm
+from patron.core.import_targets import ImportTarget, register_import_target
+
+
+def import_widget(crm: Crm, values: Mapping[str, str]) -> MatchResult:
+    owner = crm.find_or_suggest({"kind": "person", "name": values["owner"]})
+    # Write the widget for owner.contact here, through a Command.
+    return owner
+
+
+WIDGETS = ImportTarget(
+    name="widgets",
+    label="Widgets",
+    permission="widgets:widget.write",
+    fields=lambda crm: {"owner": "Owner", "nickname": "Nickname"},
+    required_fields=("owner",),
+    import_row=import_widget,
+)
+```
+
+Then call `register_import_target("widgets", WIDGETS)` in your `AppConfig.ready()`.
+
+These rules apply to every import target:
+
+- Patron offers your target only while your plugin is installed and enabled, and only to people who hold its `permission`.
+- `import_row` gets the row's non-blank values, keyed by field name. It goes through `Crm` or a Command, so each write is checked and audited.
+- Find each row's Contact through `find_or_suggest`. Never match Contacts with your own query.
+- To fail one row, raise `ValidationError`. The import reports the row with your message and carries on with the next row.
+- The dry run runs your `import_row` for real, then rolls the whole import back. Do no outside I/O in it.
+
+## Preset Roles and upgrades
+
+Each time Patron starts, `sync_plugins` makes each installed plugin's preset Roles match its
+manifest. If a new release adds a Permission to a preset Role that an Admin cloned, the Admin
+sees a notice on the Roles page. Patron never changes the clone. A preset Role that a newer
+manifest drops stays, because Groups may still hold it.
+
+## Check your manifest
+
+Run the same check that CI runs on every `plugin.toml` in this repository:
+
+```bash
+uv run python manage.py check_plugin_manifests path/to/plugin.toml
+```
+
+The output shows `path/to/plugin.toml: valid` for each manifest that passes.

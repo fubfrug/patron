@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ role.name }} · Patron{% endblock %}
+{% block content %}
+  <h1>{{ role.name }}</h1>
+  {% if role.requires_two_step %}<p>This Role requires two-step sign-in.</p>{% endif %}
+  {% if role.is_preset %}
+    <p>This preset Role is read-only. Clone it to make a Role you can change.</p>
+    {{ form.non_field_errors }}
+    <ul>
+      {% for permission in role.permissions %}<li><code>{{ permission }}</code></li>{% empty %}<li>No Permissions</li>{% endfor %}
+    </ul>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <p><button type="submit">Save</button></p>
+    </form>
+  {% endif %}
+  <h2>Clone this Role</h2>
+  <form method="post" action="{% url 'clone_role' role.id %}">
+    {% csrf_token %}
+    {{ clone_form.as_div }}
+    <p><button type="submit">Clone</button></p>
+  </form>
+  <p><a href="{% url 'roles' %}">All Roles</a></p>
+{% endblock %}

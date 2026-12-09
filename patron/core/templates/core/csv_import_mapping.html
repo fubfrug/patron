@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Map the columns · Patron{% endblock %}
+{% block content %}
+  <h1>Map the columns</h1>
+  <p>Choose the field each column fills, or skip the column. A Contact whose row gives no kind is a person. A row whose email matches one existing Contact is matched to that Contact and leaves it unchanged.</p>
+  <form method="post" action="{% url 'csv_import_dry_run' %}">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Run a dry run</button></p>
+  </form>
+  <p><a href="{% url 'csv_import' %}">Upload a different file</a></p>
+{% endblock %}

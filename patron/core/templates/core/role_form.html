@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}New Role · Patron{% endblock %}
+{% block content %}
+  <h1>New Role</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Save</button></p>
+  </form>
+  <p><a href="{% url 'roles' %}">All Roles</a></p>
+{% endblock %}
