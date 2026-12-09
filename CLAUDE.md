@@ -6,6 +6,7 @@ An open-source CRM core with plugins. Donations is the first Feature plugin.
 - **Vocabulary:** use the terms in [GLOSSARY.md](./GLOSSARY.md). Read it before naming a model, field, or module.
 - **Decisions:** read [docs/adr/](./docs/adr/) before you change architecture, plugin boundaries, or Permissions. Treat an accepted ADR as a requirement.
 - **Design overview:** [docs/design/architecture.html](./docs/design/architecture.html).
+- **Design language:** read [docs/design/design-language.md](./docs/design/design-language.md) before you write a template or change the stylesheet.
 - **Compliance facts:** [docs/research/tec-actblue-square.md](./docs/research/tec-actblue-square.md).
 
 ## Agent skills
