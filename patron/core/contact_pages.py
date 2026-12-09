@@ -15,6 +15,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from patron.core.contact_fields import (
@@ -49,6 +50,10 @@ def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
     return type("ContactForm", (core_form,), custom_boxes)
 
 
+# How many of the newest Relationships the Overview shows before its link to the tab.
+OVERVIEW_RELATIONSHIP_COUNT = 5
+
+
 class NoteForm(forms.Form):
     """The add-a-note form.
 
@@ -78,16 +83,24 @@ def _list_pane(
     With no search, the pane on a Contact page lists only the open Contact.
     """
     query = request.GET.get("q", "")
-    has_search = bool(query.strip())
     contacts = [open_contact] if open_contact else []
-    if has_search:
+    if query.strip():
         contacts = crm.search_contacts(query)
     return {
         "query": query,
-        "query_suffix": f"?{urlencode({'q': query})}" if has_search else "",
+        "query_suffix": _query_suffix(request),
         "pane_contacts": contacts,
         "more_not_shown": len(contacts) == SEARCH_RESULT_LIMIT,
     }
+
+
+def _query_suffix(request: HttpRequest) -> str:
+    """Return the search the user came from as `?q=...`, or nothing when there is none.
+
+    Links and redirects between a Contact's tabs end with it, so the list pane stays the same.
+    """
+    query = request.GET.get("q", "")
+    return f"?{urlencode({'q': query})}" if query.strip() else ""
 
 
 @login_required
@@ -119,7 +132,7 @@ def contact_notes_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     if not form.is_valid():
         return _render_contact(request, crm, contact_id, NOTES, note_form=form)
     crm.add_note(contact_id, form.cleaned_data["text"], sensitive=form.cleaned_data["sensitive"])
-    return redirect("contact_notes", contact_id=contact_id)
+    return redirect(reverse("contact_notes", args=[contact_id]) + _query_suffix(request))
 
 
 @login_required
@@ -175,10 +188,11 @@ def _render_contact(
 
     A form passed in is one the user just sent back with errors. Each other form starts empty.
     """
+    # The id of a Contact absorbed in a merge gives the kept Contact. Read the rest by its id.
     contact = crm.get_contact(contact_id)
     # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
     kind = contact.fields.get("kind", Contact.Kind.PERSON)
-    relationships = crm.contact_relationships(contact_id)
+    relationships = crm.contact_relationships(contact.id)
     pane = _list_pane(request, crm, contact)
     counts = {NOTES: len(contact.notes), RELATIONSHIPS: len(relationships)}
     context = {
@@ -187,8 +201,12 @@ def _render_contact(
         "tab": tab,
         "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
         "sections": arrange(contact, crm.contact_layout(kind)),
-        "tags": crm.contact_tags(contact_id),
+        "tags": crm.contact_tags(contact.id),
         "relationships": relationships,
+        # Relationship ids rise as they are added, so the highest ids are the newest.
+        "newest_relationships": sorted(
+            relationships, key=lambda link: link.relationship_id, reverse=True
+        )[:OVERVIEW_RELATIONSHIP_COUNT],
         "note_form": note_form or NoteForm(),
         "tag_form": tag_form or TagForm(),
         "can_write_sensitive": crm.can_read_sensitive(),

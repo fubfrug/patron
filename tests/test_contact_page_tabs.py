@@ -192,3 +192,42 @@ def test_no_initials_avatar_or_note_card_remains(
 
     assert "avatar" not in page
     assert 'class="note"' not in page
+
+
+@pytest.mark.parametrize("tab", sorted(TABS))
+def test_a_tab_of_a_merged_contact_shows_the_kept_contacts_records(
+    staff_client: Client, crm: Crm, maria: ContactRecord, tab: str
+) -> None:
+    duplicate = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    council = crm.create_contact({"kind": "organization", "name": "Tarrant Labor Council"})
+    crm.add_relationship(maria.id, "employer", council.id)
+    crm.add_tag(maria.id, "Volunteer")
+    crm.merge_contacts(maria.id, duplicate.id)
+
+    page = staff_client.get(f"/contacts/{duplicate.id}/{TABS[tab]}", follow=True).text
+
+    assert "Tarrant Labor Council" in inspector(page)
+    assert ">Volunteer</a>" in inspector(page)
+
+
+def test_adding_a_note_keeps_the_search(staff_client: Client, maria: ContactRecord) -> None:
+    form = staff_client.get(f"/contacts/{maria.id}/notes/", {"q": "Maria"}).text
+    added = staff_client.post(
+        f"/contacts/{maria.id}/notes/?q=Maria", {"text": "Called back"}, follow=True
+    )
+
+    assert f'action="/contacts/{maria.id}/notes/?q=Maria"' in form
+    assert added.redirect_chain == [(f"/contacts/{maria.id}/notes/?q=Maria", 302)]
+
+
+def test_the_overview_shows_the_newest_relationships(
+    staff_client: Client, crm: Crm, maria: ContactRecord
+) -> None:
+    for name in ["Alpha Co", "Bravo Co", "Charlie Co", "Delta Co", "Echo Co", "Zulu Co"]:
+        employer = crm.create_contact({"kind": "organization", "name": name})
+        crm.add_relationship(maria.id, "employer", employer.id)
+
+    overview = staff_client.get(f"/contacts/{maria.id}/").text.split('<nav class="tabs"')[1]
+
+    assert "Zulu Co" in overview
+    assert "Alpha Co" not in overview

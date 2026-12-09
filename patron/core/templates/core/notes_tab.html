@@ -1,5 +1,5 @@
 <h2 class="visually-hidden">Notes</h2>
-<form method="post" action="{% url 'contact_notes' contact.id %}" class="note-form">
+<form method="post" action="{% url 'contact_notes' contact.id %}{{ query_suffix }}" class="note-form">
   {% csrf_token %}
   {{ note_form.text.as_field_group }}
   {% if can_write_sensitive %}{{ note_form.sensitive.as_field_group }}{% endif %}

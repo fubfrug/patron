@@ -6,6 +6,6 @@
 </section>
 <section class="area" aria-labelledby="overview-relationships">
   <h2 id="overview-relationships">Relationships</h2>
-  {% include "core/relationship_list_part.html" with links=relationships|slice:":5" %}
+  {% include "core/relationship_list_part.html" with links=newest_relationships %}
   <p class="area-link"><a href="{% url 'contact_relationships' contact.id %}{{ query_suffix }}">{% if relationships %}All {{ relationships|length }} Relationship{{ relationships|length|pluralize }}{% else %}Add a relationship{% endif %}</a></p>
 </section>
