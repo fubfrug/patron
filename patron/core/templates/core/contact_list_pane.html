@@ -1,0 +1,29 @@
+{% comment %}
+  The list pane: a search field and the matching Contacts. On a Contact page, `open_contact` is
+  the Contact the record shows, and its row is marked as the current page.
+{% endcomment %}
+<section class="list-pane{% if open_contact %} beside-record{% endif %}" aria-labelledby="list-pane-heading">
+  {% if open_contact %}
+    <h2 id="list-pane-heading" class="visually-hidden">Contacts</h2>
+  {% else %}
+    <h1 id="list-pane-heading">Find a Contact</h1>
+  {% endif %}
+  <form method="get" role="search" class="search">
+    <label for="search-query">Name, email, phone, or tag</label>
+    <input id="search-query" type="search" name="q" value="{{ query }}"{% if not open_contact %} autofocus{% endif %}>
+    <button type="submit">Search</button>
+  </form>
+  <ul class="pane-results">
+    {% for listed in pane_contacts %}
+      <li>
+        <a href="{% url 'contact' listed.id %}{{ query_suffix }}"{% if listed.id == open_contact.id %} aria-current="page"{% endif %}>{{ listed.heading }}</a>
+        {% if listed.fields.form_of_address or listed.fields.phone %}
+          <span class="row-context">{{ listed.fields.form_of_address }}{% if listed.fields.form_of_address and listed.fields.phone %} · {% endif %}{% if listed.fields.phone %}<a href="tel:{{ listed.fields.phone }}">{{ listed.fields.phone }}</a>{% endif %}</span>
+        {% endif %}
+      </li>
+    {% empty %}
+      {% if query.strip %}<li>No Contacts match “{{ query }}”.</li>{% endif %}
+    {% endfor %}
+  </ul>
+  {% if more_not_shown %}<p class="pane-note">Only the first {{ pane_contacts|length }} matches are shown. Add more to the search to narrow it.</p>{% endif %}
+</section>

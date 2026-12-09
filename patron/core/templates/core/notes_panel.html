@@ -1,14 +1,3 @@
-<form method="post" action="{% url 'add_note' contact.id %}">
-  {% csrf_token %}
-  {{ note_form.text.as_field_group }}
-  {% if can_write_sensitive %}{{ note_form.sensitive.as_field_group }}{% endif %}
-  <p><button type="submit">Add note</button></p>
-</form>
-{% for note in contact.notes %}
-  <article class="note">
-    <p class="note-meta">{{ note.written_at|date:"M j, Y" }} · {{ note.author.get_full_name|default:note.author.username }}{% if note.is_sensitive %} · Sensitive{% endif %}</p>
-    <p>{{ note.text|linebreaksbr }}</p>
-  </article>
-{% empty %}
-  <p>No notes yet.</p>
-{% endfor %}
+{% comment %}The notes panel in the inspector: the newest note, and a link to the Notes tab.{% endcomment %}
+{% include "core/note_list_part.html" with notes=contact.notes|slice:":1" %}
+{% include "core/notes_link_part.html" %}

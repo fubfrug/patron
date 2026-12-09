@@ -2,14 +2,20 @@
 
 Every read and write goes through `Crm`, so each page shows only what the user may see and
 offers only the fields the user may write.
+
+The Contact page has a tab per area, and opens on the Overview. Every tab shows the list pane
+of the search the user came from, and the inspector in the Admin's layout order.
 """
 
 from __future__ import annotations
+
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from patron.core.contact_fields import (
@@ -18,7 +24,9 @@ from patron.core.contact_fields import (
 )
 from patron.core.contact_layout import arrange, offered_items
 from patron.core.contact_merge import kept_contact_id
+from patron.core.contact_record import ContactRecord
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
+from patron.core.contact_tabs import NOTES, OVERVIEW, RELATIONSHIPS, ContactTab, shown_tabs
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.models import Contact, Tag
@@ -42,6 +50,10 @@ def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
     return type("ContactForm", (core_form,), custom_boxes)
 
 
+# How many of the newest Relationships the Overview shows before its link to the tab.
+OVERVIEW_RELATIONSHIP_COUNT = 5
+
+
 class NoteForm(forms.Form):
     """The add-a-note form.
 
@@ -60,14 +72,35 @@ class TagForm(forms.Form):
 
 @login_required
 def search_page(request: HttpRequest) -> HttpResponse:
+    return render(request, "core/search.html", _list_pane(request, Crm(request.user)))
+
+
+def _list_pane(
+    request: HttpRequest, crm: Crm, open_contact: ContactRecord | None = None
+) -> dict[str, object]:
+    """Return the list pane's context: the search, its matches, and the search as a link suffix.
+
+    With no search, the pane on a Contact page lists only the open Contact.
+    """
     query = request.GET.get("q", "")
-    contacts = Crm(request.user).search_contacts(query)
-    context = {
+    contacts = [open_contact] if open_contact else []
+    if query.strip():
+        contacts = crm.search_contacts(query)
+    return {
         "query": query,
-        "contacts": contacts,
+        "query_suffix": _query_suffix(request),
+        "pane_contacts": contacts,
         "more_not_shown": len(contacts) == SEARCH_RESULT_LIMIT,
     }
-    return render(request, "core/search.html", context)
+
+
+def _query_suffix(request: HttpRequest) -> str:
+    """Return the search the user came from as `?q=...`, or nothing when there is none.
+
+    Links and redirects between a Contact's tabs end with it, so the list pane stays the same.
+    """
+    query = request.GET.get("q", "")
+    return f"?{urlencode({'q': query})}" if query.strip() else ""
 
 
 @login_required
@@ -86,18 +119,25 @@ def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     kept_id = kept_contact_id(contact_id)
     if kept_id is not None:
         return redirect("contact", contact_id=kept_id)
-    return _render_contact(request, Crm(request.user), contact_id)
+    return _render_contact(request, Crm(request.user), contact_id, OVERVIEW)
 
 
 @login_required
-@require_POST
-def add_note_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+def contact_notes_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """Show the Notes tab, or add the note the user sent and show the tab again."""
     crm = Crm(request.user)
+    if request.method != "POST":
+        return _render_contact(request, crm, contact_id, NOTES)
     form = NoteForm(request.POST)
     if not form.is_valid():
-        return _render_contact(request, crm, contact_id, note_form=form)
+        return _render_contact(request, crm, contact_id, NOTES, note_form=form)
     crm.add_note(contact_id, form.cleaned_data["text"], sensitive=form.cleaned_data["sensitive"])
-    return redirect("contact", contact_id=contact_id)
+    return redirect(reverse("contact_notes", args=[contact_id]) + _query_suffix(request))
+
+
+@login_required
+def contact_relationships_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    return _render_contact(request, Crm(request.user), contact_id, RELATIONSHIPS)
 
 
 @login_required
@@ -124,7 +164,7 @@ def add_tag_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     form = TagForm(request.POST)
     tag = save_or_add_errors(form, lambda data: crm.add_tag(contact_id, **data))
     if tag is None:
-        return _render_contact(request, crm, contact_id, tag_form=form)
+        return _render_contact(request, crm, contact_id, OVERVIEW, tag_form=form)
     return redirect("contact", contact_id=contact_id)
 
 
@@ -139,22 +179,34 @@ def _render_contact(
     request: HttpRequest,
     crm: Crm,
     contact_id: int,
+    tab: ContactTab,
     *,
     note_form: NoteForm | None = None,
     tag_form: TagForm | None = None,
 ) -> HttpResponse:
-    """Show a Contact in its kind's layout, with the forms its panels hold.
+    """Show one tab of a Contact, with the list pane and the inspector in its kind's layout.
 
     A form passed in is one the user just sent back with errors. Each other form starts empty.
     """
+    # The id of a Contact absorbed in a merge gives the kept Contact. Read the rest by its id.
     contact = crm.get_contact(contact_id)
     # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
     kind = contact.fields.get("kind", Contact.Kind.PERSON)
+    relationships = crm.contact_relationships(contact.id)
+    pane = _list_pane(request, crm, contact)
+    counts = {NOTES: len(contact.notes), RELATIONSHIPS: len(relationships)}
     context = {
+        **pane,
         "contact": contact,
+        "tab": tab,
+        "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
         "sections": arrange(contact, crm.contact_layout(kind)),
-        "tags": crm.contact_tags(contact_id),
-        "relationships": crm.contact_relationships(contact_id),
+        "tags": crm.contact_tags(contact.id),
+        "relationships": relationships,
+        # Relationship ids rise as they are added, so the highest ids are the newest.
+        "newest_relationships": sorted(
+            relationships, key=lambda link: link.relationship_id, reverse=True
+        )[:OVERVIEW_RELATIONSHIP_COUNT],
         "note_form": note_form or NoteForm(),
         "tag_form": tag_form or TagForm(),
         "can_write_sensitive": crm.can_read_sensitive(),
