@@ -10,7 +10,7 @@
   <h2>Items you can place</h2>
   <dl>
     {% for item in offered %}
-      <dt><code>{{ item.name }}</code></dt><dd>{{ item.label }}{% if item.panel_template %} (panel){% endif %}</dd>
+      <dt><code>{{ item.name }}</code></dt><dd>{{ item.label }}{% if item.panel_template %} (panel){% elif item.key_figure %} (Key figure){% endif %}</dd>
     {% endfor %}
   </dl>
   <p><a href="{% url 'contact_fields' %}">Contact fields</a></p>

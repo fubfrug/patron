@@ -1,22 +1,60 @@
 {% extends "base.html" %}
-{% block title %}{{ contact.heading }} · Patron{% endblock %}
+{% block title %}{% for shown in tabs %}{% if shown.is_current and not forloop.first %}{{ shown.label }} · {% endif %}{% endfor %}{{ contact.heading }} · Patron{% endblock %}
+{% block layout %}split{% endblock %}
 {% block content %}
-  <h1>{{ contact.heading }}</h1>
-  {% if contact.fields.do_not_contact %}<p class="warning">Do not contact</p>{% endif %}
-  <p><a href="{% url 'edit_contact' contact.id %}">Edit</a> · <a href="{% url 'merge_contacts' contact.id %}">Merge a duplicate</a> · {% if can_erase %}<a href="{% url 'erase_contact' contact.id %}">Erase</a> · {% endif %}<a href="{% url 'search' %}">Find a Contact</a></p>
-  {% for section in sections %}
-    <section>
-      <h2>{{ section.title }}</h2>
-      {% for item in section.items %}
-        {% if item.panel_template %}
-          {% include item.panel_template %}
-        {% else %}
+  {% include "core/contact_list_pane.html" with open_contact=contact %}
+  <div class="record">
+    <div class="contact">
+      <header class="record-header">
+        <a class="back-to-results" href="{% url 'search' %}{{ query_suffix }}">Back to results</a>
+        <h1>{{ contact.heading }}</h1>
+        {% if contact.fields.do_not_contact %}<p class="warning"><strong>Do not contact.</strong> Do not call, text, email, or write to this Contact.</p>{% endif %}
+        <p class="actions">
+          <a class="button primary" href="{% url 'edit_contact' contact.id %}">Edit</a>
+          <a class="button" href="{% url 'merge_contacts' contact.id %}">Merge a duplicate</a>
+          {% if can_erase %}<a class="button danger" href="{% url 'erase_contact' contact.id %}">Erase</a>{% endif %}
+        </p>
+      </header>
+      {% if key_figures %}
+        <section class="key-figures" aria-label="Key figures">
           <dl>
-            <dt>{{ item.label }}</dt>
-            <dd>{% if item.link %}<a href="{{ item.link }}">{{ item.value }}</a>{% else %}{{ item.value|linebreaksbr }}{% endif %}</dd>
+            {% for figure in key_figures %}
+              <div>
+                <dt>{{ figure.label }}</dt>
+                <dd class="figure-value">{% if figure.link %}<a href="{{ figure.link }}">{{ figure.value }}</a>{% else %}{{ figure.value }}{% endif %}</dd>
+                {% if figure.note %}<dd class="figure-note">{{ figure.note }}</dd>{% endif %}
+              </div>
+            {% endfor %}
           </dl>
-        {% endif %}
-      {% endfor %}
-    </section>
-  {% endfor %}
+        </section>
+      {% endif %}
+      <aside class="inspector" aria-label="About this Contact">
+        {% for section in sections %}
+          <section>
+            <h2>{{ section.title }}</h2>
+            {% for item in section.items %}
+              {% if item.panel_template %}
+                {% include item.panel_template %}
+              {% else %}
+                <dl>
+                  <dt>{{ item.label }}</dt>
+                  <dd>{% if item.link %}<a href="{{ item.link }}">{{ item.value }}</a>{% else %}{{ item.value|linebreaksbr }}{% endif %}</dd>
+                </dl>
+              {% endif %}
+            {% endfor %}
+          </section>
+        {% endfor %}
+      </aside>
+      <nav class="tabs" aria-label="{{ contact.heading }}">
+        <ul>
+          {% for shown in tabs %}
+            <li><a href="{{ shown.url }}"{% if shown.is_current %} aria-current="page"{% endif %}>{{ shown.label }}{% if shown.count %} <span class="count">{{ shown.count }}</span>{% endif %}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      <div class="tab-body">
+        {% include tab.template %}
+      </div>
+    </div>
+  </div>
 {% endblock %}

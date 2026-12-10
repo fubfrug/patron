@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import QuerySet, Value
+from django.db.models import Min, QuerySet, Value
 from django.db.models.functions import Lower
 
 from patron.core import contact_erasure, contact_matching, contact_merge, plugin_lifecycle
@@ -55,6 +56,9 @@ from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_lifecycle import PluginStatus
 from patron.core.plugin_registry import find_plugin, granting_prefixes
 from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
+
+# The audit trigger's event for a new Contact row.
+CONTACT_CREATED = "contact.created"
 
 # The fields a search result or a Relationship shows of a Contact, when the reader may see them.
 SUMMARY_FIELDS = ("name", "form_of_address", "phone")
@@ -274,6 +278,13 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
         history = AuditEntry.objects.filter(contact_id__in=contact_ids).order_by("sequence")
         entries = list(history)
         return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
+
+    def contact_since(self, contact_id: int) -> datetime | None:
+        """Return when the Contact was created, or when the earliest Contact it absorbed was."""
+        self.require(CONTACT_READ)
+        contact_ids = [contact_id, *contact_merge.absorbed_contact_ids(contact_id)]
+        created = AuditEntry.objects.filter(contact_id__in=contact_ids, event_type=CONTACT_CREATED)
+        return created.aggregate(earliest=Min("occurred_at"))["earliest"]
 
     def add_tag(self, contact_id: int, name: str) -> str:
         """Tag a Contact and return the tag's name as stored.
