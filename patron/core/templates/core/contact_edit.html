@@ -40,6 +40,19 @@ shows on the saved page, so nothing moves when staff save. One form holds the wh
     </aside>
     {% include "core/contact_tabs_part.html" %}
     <div class="tab-body">
+      {% if matches %}
+        {% comment %}Focus starts on the notice, so a screen reader reads it after the reload.{% endcomment %}
+        <div class="notice check-first" tabindex="-1" autofocus>
+          <p><strong>Check first:</strong> these details match or resemble a Contact you already have. Nothing is saved yet.</p>
+          <ul>
+            {% for match in matches %}
+              <li><a href="{% url 'contact' match.contact.id %}">{{ match.contact.heading }}</a>: {{ match.reason }}<input type="hidden" name="{{ checked_match_input }}" value="{{ match.contact.id }}"></li>
+            {% endfor %}
+          </ul>
+          <p>Open that Contact instead, or save this one anyway. Saving anyway adds each pair to Suggested matches, where staff can merge them later.</p>
+          <p class="actions"><button type="submit" name="{{ save_anyway_button }}" value="1">Save anyway</button></p>
+        </div>
+      {% endif %}
       {% if note_form %}
         <section class="area" aria-labelledby="first-note">
           <h2 id="first-note">First note</h2>

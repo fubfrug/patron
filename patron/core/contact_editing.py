@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django import forms
+from django.http import QueryDict
 
 from patron.core.contact_fields import (
     CORE_CONTACT_FIELDS,
@@ -30,6 +31,11 @@ SHOW_KIND_BUTTON = "show-kind"
 
 # The first note's fields carry this prefix, so they never share a name with a Contact field.
 FIRST_NOTE_PREFIX = "note"
+
+# The "Check first:" notice's Save anyway button, and the hidden input that names each Contact
+# the notice showed. Their names have a hyphen, so no Contact field can share them.
+SAVE_ANYWAY_BUTTON = "save-anyway"
+CHECKED_MATCH_INPUT = "checked-match"
 
 
 def contact_form_class(crm: Crm, *, kind_switch: bool = False) -> type[forms.ModelForm]:
@@ -112,3 +118,15 @@ def typed_values(form: forms.Form) -> dict[str, object]:
     shows no errors.
     """
     return {name: form[name].data for name in form.fields}
+
+
+def checked_match_ids(post: QueryDict) -> frozenset[int]:
+    """Return the ids of the Contacts staff checked, if they pressed Save anyway.
+
+    Save Contact checks again for every match. A value that is not an id is left out, so its
+    Contact shows in the notice again.
+    """
+    if SAVE_ANYWAY_BUTTON not in post:
+        return frozenset()
+    values = post.getlist(CHECKED_MATCH_INPUT)
+    return frozenset(int(value) for value in values if value.isascii() and value.isdigit())

@@ -19,10 +19,13 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from patron.core.contact_editing import (
+    CHECKED_MATCH_INPUT,
     FIRST_NOTE_PREFIX,
     HEADER_FIELDS,
     NEW_CONTACT_HEADER_FIELDS,
+    SAVE_ANYWAY_BUTTON,
     SHOW_KIND_BUTTON,
+    checked_match_ids,
     chosen_kind,
     contact_form_class,
     place_inputs,
@@ -42,6 +45,7 @@ from patron.core.contact_tabs import (
 )
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
+from patron.core.matching_operations import PossibleMatch
 from patron.core.models import Contact, Tag
 from patron.core.permissions import CONTACT_ERASE
 
@@ -142,6 +146,10 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
 
     The Show button of the kind switch reloads the page in the chosen kind's layout, with
     what the user typed kept and nothing saved.
+
+    Save Contact checks for a Suggested match first. If the details match or resemble an
+    existing Contact, the page shows again with a "Check first:" notice that names each one,
+    and nothing is saved. Save anyway saves the Contact and records each Suggested match.
     """
     crm = Crm(request.user)
     form_class = contact_form_class(crm, kind_switch=True)
@@ -156,15 +164,19 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
     if not note_form.is_valid():
         return _render_new_contact(request, crm, form, note_form)
     note = note_form.cleaned_data
-    contact = save_or_add_errors(
+    check = save_or_add_errors(
         form,
-        lambda data: crm.create_contact(
-            data, first_note=note["text"], note_sensitive=note["sensitive"]
+        lambda data: crm.create_contact_after_check(
+            data,
+            first_note=note["text"],
+            note_sensitive=note["sensitive"],
+            checked_ids=checked_match_ids(request.POST),
         ),
     )
-    if contact is None:
-        return _render_new_contact(request, crm, form, note_form)
-    return redirect("contact", contact_id=contact.id)
+    if check is None or check.contact is None:
+        matches = check.matches if check else ()
+        return _render_new_contact(request, crm, form, note_form, matches=matches)
+    return redirect("contact", contact_id=check.contact.id)
 
 
 @login_required
@@ -199,8 +211,12 @@ def _render_new_contact(
     note_form: FirstNoteForm,
     *,
     kind_switched: bool = False,
+    matches: tuple[PossibleMatch, ...] = (),
 ) -> HttpResponse:
-    """Show the new Contact page in the layout of the kind its switch shows."""
+    """Show the new Contact page in the layout of the kind its switch shows.
+
+    `matches` are the existing Contacts the "Check first:" notice names.
+    """
     layout = crm.contact_layout(chosen_kind(form))
     context = {
         "heading": "New Contact",
@@ -212,6 +228,9 @@ def _render_new_contact(
         # The switch's Show button, when the reader may set the kind.
         "show_kind_button": SHOW_KIND_BUTTON if "kind" in form.fields else "",
         "kind_switched": kind_switched,
+        "matches": matches,
+        "save_anyway_button": SAVE_ANYWAY_BUTTON,
+        "checked_match_input": CHECKED_MATCH_INPUT,
         "cancel_url": reverse("search"),
     }
     return render(request, "core/contact_edit.html", context)

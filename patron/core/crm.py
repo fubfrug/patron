@@ -7,7 +7,7 @@ actor, so the audit triggers can record who made the change.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -21,7 +21,6 @@ from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
 from patron.core.commands import CommandOperations
 from patron.core.contact_fields import contact_field_names, set_field_values
-from patron.core.contact_matching import MatchOutcome, MatchResult, SuggestedMatchRecord
 from patron.core.contact_record import (
     ContactRecord,
     NoteRecord,
@@ -34,13 +33,13 @@ from patron.core.contact_search import contacts_matching
 from patron.core.contact_setup import ContactSetupOperations
 from patron.core.csv_import import ImportOperations
 from patron.core.external_identity import directory_requires_two_step
+from patron.core.matching_operations import MatchingOperations
 from patron.core.models import (
     AuditEntry,
     Contact,
     Note,
     Relationship,
     Role,
-    SuggestedMatch,
     Tag,
     tag_name_key,
 )
@@ -64,10 +63,6 @@ CONTACT_CREATED = "contact.created"
 # The fields a search result or a Relationship shows of a Contact, when the reader may see them.
 SUMMARY_FIELDS = ("name", "form_of_address", "phone")
 
-# The fields a Suggested match shows of each Contact, when the reader may see them, so staff
-# can tell whether the two are the same.
-MATCH_FIELDS = ("name", "email", "phone", "street_address", "city", "postal_code")
-
 
 @dataclass(frozen=True)
 class RelatedContact:
@@ -78,7 +73,13 @@ class RelatedContact:
     contact: ContactRecord
 
 
-class Crm(ContactSetupOperations, ImportOperations, AccessAdministration, CommandOperations):
+class Crm(
+    ContactSetupOperations,
+    MatchingOperations,
+    ImportOperations,
+    AccessAdministration,
+    CommandOperations,
+):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
@@ -141,72 +142,6 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration, Comman
         set_field_values(contact, fields)
         contact.full_clean()
         return contact
-
-    def find_or_suggest(self, fields: Mapping[str, object]) -> MatchResult:
-        """Return the Contact these details belong to, creating one when none clearly does.
-
-        See `contact_matching` for the rules. A new Contact that resembles existing ones comes
-        back with outcome suggested, and staff then confirm or reject each Suggested match.
-        The details are validated as a new Contact's would be, even when they match. Spaces
-        around the email are dropped first, as matching ignores them.
-        """
-        self.require(CONTACT_READ)
-        if "email" in fields:
-            fields = {**fields, "email": str(fields["email"] or "").strip()}
-        contact = self._valid_new_contact(fields)
-        with audited_transaction(self._audit_actor):
-            contact_matching.lock_matching()
-            found = contact_matching.candidates(fields)
-            if found.matched is not None:
-                return MatchResult(self._record(found.matched), MatchOutcome.MATCHED)
-            contact.save()
-            contact_matching.suggest(contact.id, found.suggested)
-        outcome = MatchOutcome.SUGGESTED if found.suggested else MatchOutcome.CREATED
-        return MatchResult(self._record(contact), outcome)
-
-    def suggested_matches(
-        self, *, contact_ids: Collection[int] | None = None
-    ) -> list[SuggestedMatchRecord]:
-        """Return the Suggested matches waiting for staff, oldest first.
-
-        Given `contact_ids`, return only the matches whose newer Contact is one of them.
-        """
-        self.require(CONTACT_READ)
-        hidden = self._hidden_fields()
-        matches = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
-        if contact_ids is not None:
-            matches = matches.filter(contact_id__in=contact_ids)
-        matches = matches.select_related("contact", "matched_contact").order_by(
-            "suggested_at", "id"
-        )
-        return [
-            SuggestedMatchRecord(
-                match.id,
-                contact_summary(match.contact, MATCH_FIELDS, hidden),
-                contact_summary(match.matched_contact, MATCH_FIELDS, hidden),
-                contact_matching.visible_reason(match, hidden),
-            )
-            for match in matches
-        ]
-
-    def resolve_suggested_match(self, match_id: int, *, confirm: bool) -> None:
-        """Confirm a Suggested match, which merges the new Contact into the existing one, or
-        reject it, which keeps both and stops the pair being suggested again.
-
-        A match that is no longer waiting raises `NotFoundError`.
-        """
-        self.require(CONTACT_WRITE)
-        pending = SuggestedMatch.objects.filter(status=SuggestedMatch.Status.PENDING)
-        with audited_transaction(self._audit_actor):
-            # Every merge takes the matching lock first, so while this transaction holds it,
-            # no merge can move or delete the match.
-            contact_matching.lock_matching()
-            match = find_record(pending.select_for_update(), match_id, NotFoundError)
-            if confirm:
-                self.merge_contacts(match.matched_contact_id, match.contact_id)
-                return
-            match.status = SuggestedMatch.Status.REJECTED
-            match.save(update_fields=["status"])
 
     def update_contact(self, contact_id: int, changes: Mapping[str, object]) -> ContactRecord:
         """Change the given fields of one Contact and leave the rest as they are."""
