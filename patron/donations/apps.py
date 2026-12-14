@@ -13,10 +13,7 @@ class DonationsConfig(AppConfig):
 
     # The audit triggers record every write to these models (ADR 0007). A reader sees their
     # rows in a Contact's history only with the Permission beside each one.
-    audited_models = {
-        "Donation": "donations:donation.read",
-        "CorporateOrLaborDonor": "donations:donation.read",
-    }
+    audited_models = dict.fromkeys(("Donation", "CorporateOrLaborDonor"), "donations:donation.read")
 
     def ready(self) -> None:
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.

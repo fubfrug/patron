@@ -19,6 +19,7 @@ from patron.donations.commands import (
     MarkCorporateOrLaborDonor,
     RecordDonation,
 )
+from patron.donations.corporate_or_labor_donors import may_be_marked
 from patron.donations.models import Donation
 from patron.plugin_contract import ContactRecord, Crm, Panel, save_or_add_errors
 
@@ -76,18 +77,15 @@ def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
     where to record a Donation or change the mark."""
     donations = crm.perform(ContactDonations(record.id))
     can_write = DONATION_WRITE in crm.permissions()
-    can_mark = can_write and record.fields.get("kind") == "organization"
+    can_mark = can_write and may_be_marked(record.fields)
+    mark_url = reverse("donations:mark_corporate_or_labor_donor", args=[record.id])
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
         "record_url": reverse("donations:record_donation", args=[record.id]) if can_write else "",
         "is_corporate_or_labor": crm.perform(IsCorporateOrLaborDonor(record.id)),
-        "mark_url": _mark_url(record.id) if can_mark else "",
+        "mark_url": mark_url if can_mark else "",
     }
-
-
-def _mark_url(contact_id: int) -> str:
-    return reverse("donations:mark_corporate_or_labor_donor", args=[contact_id])
 
 
 DONATIONS_PANEL = Panel(

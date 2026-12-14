@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 
 from patron.donations.corporate_or_labor_donors import (
     is_corporate_or_labor_donor,
+    may_be_marked,
     set_corporate_or_labor_mark,
 )
 from patron.donations.models import Donation
@@ -125,9 +126,8 @@ class MarkCorporateOrLaborDonor(Command[None]):
     marked: bool
 
     def validate(self, crm: Crm) -> None:
-        """Only an organization can be a Corporate or labor Donor. Anyone can be unmarked."""
         contact = crm.get_contact(self.contact_id)
-        if self.marked and contact.fields.get("kind") != "organization":
+        if self.marked and not may_be_marked(contact.fields):
             raise ValidationError("Only an organization can be a Corporate or labor Donor.")
 
     def handle(self, crm: Crm) -> None:

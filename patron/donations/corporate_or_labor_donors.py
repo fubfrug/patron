@@ -6,7 +6,17 @@ the PTY-CORP list. It reads the mark here and nowhere else.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from patron.donations.models import CorporateOrLaborDonor
+
+
+def may_be_marked(contact_fields: Mapping[str, object]) -> bool:
+    """Say whether a Contact with these fields can be a Corporate or labor Donor.
+
+    Only an organization can. Anyone can be unmarked.
+    """
+    return contact_fields.get("kind") == "organization"
 
 
 def is_corporate_or_labor_donor(contact_id: int) -> bool:
