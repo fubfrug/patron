@@ -1,0 +1,13 @@
+{% comment %}One input of the Contact page in edit mode: its label above it, and its errors under it.{% endcomment %}
+<div class="field-{{ input.name }}">
+  {% if input.use_fieldset %}
+    <fieldset><legend>{{ input.label }}</legend>{{ input }}</fieldset>
+  {% elif input.widget_type == "checkbox" %}
+    <label>{{ input }} {{ input.label }}</label>
+  {% else %}
+    {{ input.label_tag }}
+    {{ input }}
+  {% endif %}
+  {% if input.help_text %}<div class="helptext" id="{{ input.auto_id }}_helptext">{{ input.help_text }}</div>{% endif %}
+  {{ input.errors }}
+</div>

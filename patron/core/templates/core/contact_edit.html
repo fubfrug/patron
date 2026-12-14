@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% comment %}
+The Contact page in edit mode, for a new Contact or a saved one. Each input sits where its value
+shows on the saved page, so nothing moves when staff save. One form holds the whole page.
+{% endcomment %}
+{% block title %}{{ heading }} · Patron{% endblock %}
+{% block layout %}{% if contact %}split{% else %}record{% endif %}{% endblock %}
+{% block content %}
+  {% if contact %}
+    {% include "core/contact_list_pane.html" with open_contact=contact %}
+    <div class="record">
+  {% endif %}
+  <form class="contact editing" method="post" aria-labelledby="edit-heading">
+    {% csrf_token %}
+    <header class="record-header">
+      {% if contact %}<a class="back-to-results" href="{% url 'search' %}{{ query_suffix }}">Back to results</a>{% endif %}
+      <h1 id="edit-heading" class="visually-hidden">{{ heading }}</h1>
+      {{ form.non_field_errors }}
+      <div class="fields">
+        {% for input in inputs.header %}{% include "core/contact_input_part.html" %}{% endfor %}
+      </div>
+      <p class="actions">
+        <button type="submit">Save Contact</button>
+        <a class="button" href="{{ cancel_url }}">Cancel</a>
+      </p>
+      {% comment %}Save Contact comes first, so Enter in a field saves instead of switching.{% endcomment %}
+      {% if show_kind_button %}
+        <p class="show-kind"><button type="submit" name="{{ show_kind_button }}" value="kind" formnovalidate{% if kind_switched %} data-return-focus{% endif %}>Show this kind's fields</button></p>
+      {% endif %}
+    </header>
+    <aside class="inspector" aria-label="About this Contact">
+      {% for section in inputs.sections %}
+        <section>
+          <h2>{{ section.title }}</h2>
+          <div class="fields">
+            {% for input in section.inputs %}{% include "core/contact_input_part.html" %}{% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </aside>
+    {% include "core/contact_tabs_part.html" with tabs_label=contact.heading|default:heading %}
+    <div class="tab-body">
+      {% if matches %}
+        {% comment %}Focus starts on the notice, so a screen reader reads it after the reload.{% endcomment %}
+        <div class="notice check-first" tabindex="-1" autofocus>
+          <p><strong>Check first:</strong> these details match or resemble a Contact you already have. Nothing is saved yet.</p>
+          <ul>
+            {% for match in matches %}
+              <li><a href="{% url 'contact' match.contact.id %}">{{ match.contact.heading }}</a>: {{ match.reason }}<input type="hidden" name="{{ checked_match_input }}" value="{{ match.contact.id }}"></li>
+            {% endfor %}
+          </ul>
+          <p>Open that Contact instead, or save this one anyway. Saving anyway adds each pair to Suggested matches, where staff can merge them later.</p>
+          <p class="actions"><button type="submit" name="{{ save_anyway_button }}" value="1">Save anyway</button></p>
+        </div>
+      {% endif %}
+      {% if note_form %}
+        <section class="area" aria-labelledby="first-note">
+          <h2 id="first-note">First note</h2>
+          <div class="fields">
+            {% include "core/contact_input_part.html" with input=note_form.text %}
+            {% if can_write_sensitive %}{% include "core/contact_input_part.html" with input=note_form.sensitive %}{% endif %}
+          </div>
+        </section>
+      {% endif %}
+      {% if inputs.other %}
+        <section class="area" aria-labelledby="other-fields">
+          <h2 id="other-fields">Other fields</h2>
+          <div class="fields">
+            {% for input in inputs.other %}{% include "core/contact_input_part.html" %}{% endfor %}
+          </div>
+        </section>
+      {% endif %}
+    </div>
+  </form>
+  {% if contact %}</div>{% endif %}
+  {% if show_kind_button %}
+    <script>
+      // Changing the kind presses the Show button, so the page shows that kind's fields at once.
+      // Without JavaScript, the button stays in view and does the same. Nothing is saved.
+      (() => {
+        const showButton = document.querySelector(".show-kind button");
+        showButton.parentElement.hidden = true;
+        for (const radio of document.querySelectorAll('input[name="kind"]')) {
+          radio.addEventListener("change", () => showButton.click());
+        }
+        // After a switch, focus goes back to the switch, so keyboard users keep their place.
+        if (showButton.hasAttribute("data-return-focus")) {
+          document.querySelector('input[name="kind"]:checked')?.focus();
+        }
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

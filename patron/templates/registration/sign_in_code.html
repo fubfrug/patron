@@ -4,7 +4,7 @@
   <h1>Enter your code</h1>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Sign in</button></p>
   </form>
 {% endblock %}

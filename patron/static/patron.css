@@ -354,8 +354,11 @@ main {
   background: var(--page);
 }
 
-/* Forms and prose keep a readable line length. Tables and the Contact page use the width. */
-.record > :is(p, form, dl, ul, ol, fieldset) {
+/*
+ * Only running text keeps a reading width, so a line stays near 70 characters. Forms, lists,
+ * and tables use the record column. The record column holds the Contact page's tab body too.
+ */
+.record :is(p, .helptext) {
   max-width: 42rem;
 }
 
@@ -614,10 +617,6 @@ main.split {
   padding: 0.5rem 2rem 3rem;
 }
 
-.tab-body > * {
-  max-width: 42rem;
-}
-
 /* The tab bar's rule already sits above the first section. */
 .tab-body > :first-child h2 {
   border-top: 0;
@@ -639,6 +638,66 @@ main.split {
   color: var(--accent);
   font-weight: 600;
   cursor: pointer;
+}
+
+/*
+ * The Contact page in edit mode. Each input sits where its value shows on the saved page. The
+ * Name input is set at the page title's size. The inspector is 340px wide, so City, State, and
+ * Postal code share a row on its grid of six columns.
+ */
+.contact.editing {
+  --inspector-width: 21.25rem; /* 340px */
+}
+
+.editing .record-header .fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+  margin-bottom: var(--gap);
+}
+
+.editing .record-header input:not([type="radio"]) {
+  min-height: 3.5rem;
+}
+
+.editing .field-name input {
+  font-size: 1.875rem; /* 30px */
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.editing .field-kind fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+}
+
+.editing .inspector .fields {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem 0.5rem;
+}
+
+.editing .inspector .fields > * {
+  grid-column: span 6;
+}
+
+.editing .inspector .field-city {
+  grid-column: span 3;
+}
+
+.editing .inspector .field-state {
+  grid-column: span 1;
+}
+
+.editing .inspector .field-postal_code {
+  grid-column: span 2;
+}
+
+.editing .inspector label {
+  font-size: 0.8125rem; /* 13px */
+}
+
+.editing .inspector :is(input, select) {
+  padding-inline: 0.5rem;
 }
 
 @container (max-width: 44rem) {
@@ -666,6 +725,10 @@ main.split {
     padding-inline: 1rem;
     border-inline-start: 0;
     border-block: 1px solid var(--rule);
+  }
+
+  .editing .record-header .fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -696,6 +759,21 @@ main.split {
 form > div,
 form > p {
   margin: 0 0 var(--gap);
+}
+
+/*
+ * A form page puts its fields in `.fields`: a grid of columns at least 15rem wide, which falls
+ * to one column at phone width. A text area, a group in a fieldset, or the form's errors span
+ * the row. Columns of `auto-fill` keep their width, so a form of one field does not stretch.
+ */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--gap);
+}
+
+.fields > :is(fieldset, .errorlist, div:has(> textarea, > fieldset)) {
+  grid-column: 1 / -1;
 }
 
 label {
@@ -758,6 +836,16 @@ legend {
   font-weight: 600;
 }
 
+/*
+ * A checkbox list, such as Sensitive fields, sits on a grid of columns at least 13rem wide.
+ * Django renders the list as `fieldset > div > div > label > input`.
+ */
+.fields fieldset > div:has(> div > label > input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  column-gap: var(--gap);
+}
+
 .helptext {
   display: block;
   color: var(--muted);
@@ -783,7 +871,7 @@ textarea[aria-invalid="true"] {
 /*
  * Buttons. A filled accent button is a view's main action, such as a form's submit. Quieter
  * buttons have a transparent fill and a --control border: links styled as `.button`, and every
- * button in a list, an inline form, the inspector, or the Contact page's tabs.
+ * button in a list, an inline form, the inspector, the Contact page's tabs, or the kind switch.
  */
 
 button,
@@ -814,7 +902,7 @@ button,
   color: var(--danger);
 }
 
-:is(ul.rows, form.inline, .inspector, .tab-body, .beside-record) button {
+:is(ul.rows, form.inline, .inspector, .tab-body, .beside-record, .show-kind) button {
   background: transparent;
   color: var(--accent);
   border-color: var(--control);
@@ -873,6 +961,23 @@ form.inline select {
 .warning {
   color: var(--danger);
   font-weight: 600;
+}
+
+.notice > :first-child {
+  margin-top: 0;
+}
+
+.notice > :last-child {
+  margin-bottom: 0;
+}
+
+.notice a {
+  color: inherit;
+}
+
+/* The new Contact page's "Check first:" notice sits above the Overview's first section. */
+.check-first {
+  margin-top: var(--gap);
 }
 
 form.warning p {

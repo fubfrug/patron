@@ -14,7 +14,7 @@
     <form method="post" action="{% url 'install_plugin' plugin.name %}">
       {% csrf_token %}
       {{ install_form.non_field_errors }}
-      {% if install_warning %}{{ install_form.as_div }}{% endif %}
+      {% if install_warning %}<div class="fields">{{ install_form.as_div }}</div>{% endif %}
       <p><button type="submit">Install</button></p>
     </form>
   {% else %}
@@ -39,7 +39,7 @@
     <form method="post" action="{% url 'remove_plugin' plugin.name %}">
       {% csrf_token %}
       {{ remove_form.non_field_errors }}
-      {{ remove_form.as_div }}
+      <div class="fields">{{ remove_form.as_div }}</div>
       <p><button type="submit">Remove and delete its data</button></p>
     </form>
   {% endif %}

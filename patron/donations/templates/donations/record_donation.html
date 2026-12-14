@@ -6,7 +6,7 @@
   <p>Is it a joint check from two people? <a href="{% url 'donations:joint_check' donor.id %}">Record a joint check</a>.</p>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Record Donation</button></p>
   </form>
   <p><a href="{% url 'contact' donor.id %}">Back to {{ donor.heading }}</a></p>

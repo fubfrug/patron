@@ -12,14 +12,14 @@
   {% else %}
     <form method="post">
       {% csrf_token %}
-      {{ form.as_div }}
+      <div class="fields">{{ form.as_div }}</div>
       <p><button type="submit">Save</button></p>
     </form>
   {% endif %}
   <h2>Clone this Role</h2>
   <form method="post" action="{% url 'clone_role' role.id %}">
     {% csrf_token %}
-    {{ clone_form.as_div }}
+    <div class="fields">{{ clone_form.as_div }}</div>
     <p><button type="submit">Clone</button></p>
   </form>
   <p><a href="{% url 'roles' %}">All Roles</a></p>

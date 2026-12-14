@@ -6,19 +6,23 @@
   <form method="post">
     {% csrf_token %}
     {{ form.non_field_errors }}
-    <div>{{ form.date_accepted.as_field_group }}</div>
-    <div>{{ form.check_number.as_field_group }}</div>
-    <div>{{ form.amount.as_field_group }}</div>
-    <div>{{ form.handling.as_field_group }}</div>
-    <fieldset>
-      <legend>If you split it</legend>
-      {% if not has_related %}
-        <p class="helptext">To split a joint check, first add a Relationship from {{ donor.heading }} to the other Donor.</p>
-      {% endif %}
-      <div>{{ form.second_donor.as_field_group }}</div>
-      <div>{{ form.first_amount.as_field_group }}</div>
-      <div>{{ form.second_amount.as_field_group }}</div>
-    </fieldset>
+    <div class="fields">
+      <div>{{ form.date_accepted.as_field_group }}</div>
+      <div>{{ form.check_number.as_field_group }}</div>
+      <div>{{ form.amount.as_field_group }}</div>
+      <div>{{ form.handling.as_field_group }}</div>
+      <fieldset>
+        <legend>If you split it</legend>
+        {% if not has_related %}
+          <p class="helptext">To split a joint check, first add a Relationship from {{ donor.heading }} to the other Donor.</p>
+        {% endif %}
+        <div class="fields">
+          <div>{{ form.second_donor.as_field_group }}</div>
+          <div>{{ form.first_amount.as_field_group }}</div>
+          <div>{{ form.second_amount.as_field_group }}</div>
+        </div>
+      </fieldset>
+    </div>
     <p><button type="submit">Record joint check</button></p>
   </form>
   <p><a href="{% url 'contact' donor.id %}">Back to {{ donor.heading }}</a></p>

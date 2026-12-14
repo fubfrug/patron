@@ -4,7 +4,7 @@
   <h1>Contact page layout: {{ kind_label }}</h1>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Save</button></p>
   </form>
   <h2>Items you can place</h2>

@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from patron.core.crm import ContactNotFoundError, Crm
+from patron.core.permissions import PermissionDeniedError
 
 
 def test_a_note_shows_its_author_and_when_it_was_written(crm: Crm, staff_user: User) -> None:
@@ -56,3 +57,27 @@ def test_an_empty_note_is_refused(crm: Crm) -> None:
 def test_a_note_for_a_missing_contact_is_not_found(crm: Crm) -> None:
     with pytest.raises(ContactNotFoundError):
         crm.add_note(999_999, "Nobody here")
+
+
+def test_a_new_contact_gets_its_first_note_in_the_same_save(crm: Crm, staff_user: User) -> None:
+    check = crm.create_contact_after_check(
+        {"kind": "person", "name": "Maria Ortega"}, first_note="Met at the block walk"
+    )
+
+    assert check.contact is not None
+    [note] = check.contact.notes
+    assert note.text == "Met at the block walk"
+    assert note.author == staff_user
+
+
+def test_a_refused_first_note_leaves_no_new_contact(volunteer_user: User, crm: Crm) -> None:
+    volunteer_crm = Crm(volunteer_user)
+
+    with pytest.raises(PermissionDeniedError):
+        volunteer_crm.create_contact_after_check(
+            {"kind": "person", "name": "Maria Ortega"},
+            first_note="Avoid mentioning her ex-spouse",
+            note_sensitive=True,
+        )
+
+    assert crm.search_contacts("Maria Ortega") == []

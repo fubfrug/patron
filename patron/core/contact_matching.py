@@ -1,7 +1,8 @@
 """Matching: which existing Contacts the details of a person or organization point to.
 
-`Crm.find_or_suggest` is the only caller. It checks the Permission, opens the transaction, and
-creates the Contact. This module holds the rules that decide the outcome:
+`Crm.find_or_suggest` and the new Contact page's check, through `Crm`, are the callers. `Crm`
+checks the Permission, opens the transaction, and creates the Contact. This module holds the
+rules that decide the outcome:
 
 - One Contact with the same email is a match. `contact_keys` says what counts as the same.
 - The same name with the same ZIP, or the same phone, is only a suggestion. So is an email
@@ -75,11 +76,22 @@ class Candidates:
     matched: Contact | None
     suggested: dict[int, str]
 
+    def reasons(self) -> dict[int, str]:
+        """Return every Contact the details point to, by id, with its reason."""
+        if self.matched is not None:
+            return {self.matched.pk: Reason.EMAIL}
+        return dict(self.suggested)
 
-def visible_reason(match: SuggestedMatch, hidden_fields: frozenset[str]) -> str:
-    if REASON_FIELDS[match.reason] & hidden_fields:
+
+def reason_label(reason: str, hidden_fields: frozenset[str]) -> str:
+    """Return the reason as staff read it.
+
+    A reason that compares a field the reader may not see reads only "Possible match", so it
+    can't reveal a Sensitive value.
+    """
+    if REASON_FIELDS[reason] & hidden_fields:
         return UNEXPLAINED_REASON
-    return match.get_reason_display()
+    return Reason(reason).label
 
 
 def lock_matching() -> None:

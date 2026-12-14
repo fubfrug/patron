@@ -1,0 +1,8 @@
+{% comment %}The Contact page's tabs. Each tab is a link, and the current one says so. The includer names the tab bar with `tabs_label`.{% endcomment %}
+<nav class="tabs" aria-label="{{ tabs_label }}">
+  <ul>
+    {% for shown in tabs %}
+      <li><a href="{{ shown.url }}"{% if shown.is_current %} aria-current="page"{% endif %}>{{ shown.label }}{% if shown.count %} <span class="count">{{ shown.count }}</span>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
