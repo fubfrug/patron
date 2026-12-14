@@ -12,7 +12,7 @@ class Donation(models.Model):
 
     A refund or chargeback is a negative entry linked to its original Donation, so the original
     is never edited. A void marks a mistaken entry with its reason, and the entry stays. No path
-    deletes a row: a trigger refuses it (migration 0002).
+    deletes a row: a trigger refuses it (migration 0003).
 
     `PROTECT` on the Donor makes a merge or erasure fail, instead of losing the Donation, when
     no handler moves or keeps it.
@@ -90,3 +90,19 @@ class Donation(models.Model):
             raise ValidationError({"check_number": "Enter the check number."})
         if not is_check and self.check_number:
             raise ValidationError({"check_number": "Only a check has a check number."})
+
+
+class CorporateOrLaborDonor(models.Model):
+    """The mark that says a Donor is a Corporate or labor Donor. Unmarking deletes the row.
+
+    Read the mark only through `corporate_or_labor_donors`. `PROTECT` on the Donor makes a
+    merge fail, instead of losing the mark, when no handler moves it.
+    """
+
+    donor = models.OneToOneField("core.Contact", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "donations_corporate_or_labor_donors"
+
+    def __str__(self) -> str:
+        return f"Corporate or labor Donor {self.donor_id}"

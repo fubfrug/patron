@@ -81,6 +81,7 @@ NOT_PAGES = {
     "enable_plugin": "takes a POST",
     "remove_plugin": "takes a POST",
     "export_plugin": "downloads a file",
+    "donations:mark_corporate_or_labor_donor": "takes a POST",
 }
 
 

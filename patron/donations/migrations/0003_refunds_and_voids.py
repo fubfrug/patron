@@ -14,7 +14,7 @@ from patron.plugin_contract import refuse_delete_trigger
 
 
 class Migration(migrations.Migration):
-    dependencies = [("core", "0027_refuse_delete"), ("donations", "0001_donations")]
+    dependencies = [("core", "0027_refuse_delete"), ("donations", "0002_corporate_or_labor_donors")]
 
     operations = [
         migrations.RemoveConstraint(
