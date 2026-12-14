@@ -17,7 +17,7 @@ from patron.donations.deposit_batch_commands import (
     DepositBatchDonations,
     DepositBatches,
 )
-from patron.donations.refunds_and_voids import VoidDonation
+from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
 
 BATCHES_URL = "/donations/deposit-batches/"
 DEPOSIT_DATE = date(2026, 3, 6)
@@ -190,3 +190,22 @@ def test_a_voided_donation_shows_as_voided_and_leaves_the_total(
     assert "<strong>Voided</strong>" in page
     assert "$350.00" not in page
     assert '<dd class="figure-value">$250.00</dd>' in page
+
+
+def test_the_batch_list_and_the_batch_page_show_the_same_total_and_count(
+    clerk_client: Client, clerk_crm: Crm, comptroller_crm: Crm, jane: int, batch_id: int
+) -> None:
+    kept = _record(clerk_crm, jane, "250.00")
+    voided = _record(clerk_crm, jane, "100.00")
+    refunded = _record(clerk_crm, jane, "80.00")
+    clerk_crm.perform(AddToDepositBatch(batch_id, (kept, voided, refunded)))
+    comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+    clerk_crm.perform(RecordRefund(refunded, date(2026, 3, 9), Decimal("30.00")))
+
+    listed = clerk_client.get(BATCHES_URL).text
+    page = clerk_client.get(f"{BATCHES_URL}{batch_id}/").text
+
+    assert '<td class="number">2</td>' in listed
+    assert '<td class="number">$330.00</td>' in listed
+    assert '<dd class="figure-value">$330.00</dd>' in page
+    assert "<dd>2 Donations</dd>" in page

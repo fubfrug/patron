@@ -274,3 +274,63 @@ def test_a_donation_voided_in_a_batch_stays_listed_but_leaves_the_total(
     assert after.donation_count == 1
     listed = clerk_crm.perform(DepositBatchDonations(batch.id))
     assert [(entry.id, entry.voided) for entry in listed] == [(kept, False), (voided, True)]
+
+
+@pytest.mark.parametrize("kind", ["refund", "chargeback"])
+def test_a_refund_of_a_batched_donation_leaves_the_batch_as_deposited(
+    clerk_crm: Crm, donor_id: int, kind: str
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    donation = _record(clerk_crm, donor_id, "100.00")
+    clerk_crm.perform(AddToDepositBatch(batch.id, (donation,)))
+
+    refund = clerk_crm.perform(RecordRefund(donation, date(2026, 3, 9), Decimal("40.00"), kind))
+
+    assert refund.deposit_batch_id is None
+    [after] = clerk_crm.perform(DepositBatches())
+    assert (after.total, after.donation_count) == (Decimal("100.00"), 1)
+    assert [entry.id for entry in clerk_crm.perform(DepositBatchDonations(batch.id))] == [donation]
+
+
+def test_a_chargeback_cannot_join_a_batch(clerk_crm: Crm, donor_id: int) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    donation = _record(clerk_crm, donor_id, "100.00")
+    chargeback = clerk_crm.perform(
+        RecordRefund(donation, date(2026, 3, 4), Decimal("100.00"), "chargeback")
+    ).id
+
+    with pytest.raises(ValidationError, match="not a refund"):
+        clerk_crm.perform(AddToDepositBatch(batch.id, (chargeback,)))
+
+    assert clerk_crm.perform(DepositBatchDonations(batch.id)) == []
+
+
+def test_a_batch_whose_donations_are_all_voided_totals_zero(
+    clerk_crm: Crm, comptroller_crm: Crm, donor_id: int
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    first = _record(clerk_crm, donor_id, "250.00")
+    second = _record(clerk_crm, donor_id, "100.00")
+    clerk_crm.perform(AddToDepositBatch(batch.id, (first, second)))
+
+    for voided in (first, second):
+        comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+
+    [after] = clerk_crm.perform(DepositBatches())
+    assert (after.total, after.donation_count) == (Decimal("0.00"), 0)
+    assert len(clerk_crm.perform(DepositBatchDonations(batch.id))) == 2
+
+
+def test_a_voided_donation_taken_out_of_a_batch_cannot_go_back(
+    clerk_crm: Crm, comptroller_crm: Crm, donor_id: int
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    voided = _record(clerk_crm, donor_id, "100.00")
+    clerk_crm.perform(AddToDepositBatch(batch.id, (voided,)))
+    comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+
+    clerk_crm.perform(RemoveFromDepositBatch(batch.id, voided))
+
+    with pytest.raises(ValidationError, match="voided"):
+        clerk_crm.perform(AddToDepositBatch(batch.id, (voided,)))
+    assert clerk_crm.perform(DepositBatchDonations(batch.id)) == []

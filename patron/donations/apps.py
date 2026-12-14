@@ -20,6 +20,7 @@ class DonationsConfig(AppConfig):
     def ready(self) -> None:
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.
         from patron.donations.commands import (
+            DONATION_READ,
             ContactDonations,
             DonationRefunds,
             GetDonation,
@@ -83,7 +84,7 @@ class DonationsConfig(AppConfig):
                 "donations:deposit_batches",
                 icon="landmark",
                 group="Donations",
-                permission="donations:donation.read",
+                permission=DONATION_READ,
             ),
         )
         for figure in GIVING_FIGURES:

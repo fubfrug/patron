@@ -18,6 +18,7 @@ from patron.donations.commands import (
     GetDonation,
 )
 from patron.donations.models import Donation
+from patron.donations.pages import AMOUNT_ATTRS
 from patron.donations.refunds_and_voids import DONATION_VOID, RecordRefund, VoidDonation
 from patron.plugin_contract import Crm, save_or_add_errors
 
@@ -40,7 +41,7 @@ class RefundForm(forms.Form):
     amount = forms.DecimalField(
         label="Amount in dollars",
         help_text="How much went back, such as 25.00.",
-        widget=forms.TextInput(attrs={"inputmode": "decimal", "autocomplete": "off"}),
+        widget=forms.TextInput(AMOUNT_ATTRS),
     )
 
 

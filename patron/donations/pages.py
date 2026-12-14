@@ -29,7 +29,9 @@ from patron.plugin_contract import ContactRecord, Crm, Panel, save_or_add_errors
 # How many of the newest Donations the panel lists.
 PANEL_DONATION_COUNT = 3
 
-_AMOUNT_ATTRS = {"inputmode": "decimal", "autocomplete": "off"}
+# The form attributes of a money field, shared by every Donations form.
+AMOUNT_ATTRS = {"inputmode": "decimal", "autocomplete": "off"}
+_CHECK_NUMBER_ATTRS = {"inputmode": "numeric", "autocomplete": "off"}
 
 
 class DonationForm(forms.Form):
@@ -38,7 +40,7 @@ class DonationForm(forms.Form):
     date_accepted = forms.DateField(
         label="Date accepted", widget=forms.DateInput(attrs={"type": "date"})
     )
-    amount = forms.DecimalField(label="Amount in dollars", widget=forms.TextInput(_AMOUNT_ATTRS))
+    amount = forms.DecimalField(label="Amount in dollars", widget=forms.TextInput(AMOUNT_ATTRS))
     payment_method = forms.ChoiceField(
         label="Payment method", choices=Donation.PaymentMethod.choices, widget=forms.RadioSelect
     )
@@ -46,7 +48,7 @@ class DonationForm(forms.Form):
         label="Check number",
         required=False,
         help_text="For a check only.",
-        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+        widget=forms.TextInput(_CHECK_NUMBER_ATTRS),
     )
 
 
@@ -63,6 +65,15 @@ def record_donation_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     if recorded is None:
         return render(request, "donations/record_donation.html", {"form": form, "donor": donor})
     return redirect("contact", contact_id=donor.id)
+
+
+@login_required
+def contact_donations_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """List every Donation, refund, and chargeback of the Contact, each linked to its page."""
+    crm = Crm(request.user)
+    donations = crm.perform(ContactDonations(contact_id))
+    context = {"donor": crm.get_contact(contact_id), "donations": donations}
+    return render(request, "donations/contact_donations.html", context)
 
 
 @require_POST
@@ -95,20 +106,20 @@ class JointCheckForm(forms.Form):
     )
     check_number = forms.CharField(
         label="Check number",
-        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+        widget=forms.TextInput(_CHECK_NUMBER_ATTRS),
     )
     amount = forms.DecimalField(
-        label="Check amount in dollars", widget=forms.TextInput(_AMOUNT_ATTRS)
+        label="Check amount in dollars", widget=forms.TextInput(AMOUNT_ATTRS)
     )
     handling = forms.ChoiceField(label="How to record it", widget=forms.RadioSelect)
     second_donor = forms.TypedChoiceField(
         label="Other Donor", coerce=int, required=False, empty_value=None
     )
-    first_amount = forms.DecimalField(required=False, widget=forms.TextInput(_AMOUNT_ATTRS))
+    first_amount = forms.DecimalField(required=False, widget=forms.TextInput(AMOUNT_ATTRS))
     second_amount = forms.DecimalField(
         label="Other Donor's share in dollars",
         required=False,
-        widget=forms.TextInput(_AMOUNT_ATTRS),
+        widget=forms.TextInput(AMOUNT_ATTRS),
     )
 
     def __init__(
@@ -204,6 +215,7 @@ def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
+        "all_url": reverse("donations:contact_donations", args=[record.id]),
         "record_url": reverse("donations:record_donation", args=[record.id]) if can_write else "",
         "is_corporate_or_labor": is_marked,
         "mark_url": mark_url if can_change_mark else "",

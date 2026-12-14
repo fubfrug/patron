@@ -6,7 +6,7 @@
       <li><span><a href="{% url 'donations:donation' donation.id %}">{{ donation.date_accepted|date:"M j, Y" }}</a></span><span>{{ donation.amount_shown }} · {% if donation.is_refund %}{{ donation.kind_label }}{% else %}{{ donation.payment_shown }}{% endif %}{% if donation.voided %} · <strong>Voided</strong>{% endif %}</span></li>
     {% endfor %}
   </ul>
-  {% if panel.count > panel.donations|length %}<p class="empty-area">{{ panel.count }} Donations in all.</p>{% endif %}
+  {% if panel.count > panel.donations|length %}<p class="area-link"><a href="{{ panel.all_url }}">All {{ panel.count }} Donations</a></p>{% endif %}
 {% else %}
   <p class="empty-area">No Donations yet.</p>
 {% endif %}

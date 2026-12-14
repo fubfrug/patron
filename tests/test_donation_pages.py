@@ -13,6 +13,7 @@ from patron.donations.commands import ContactDonations
 
 DONATIONS_PANEL = "donations:donations"
 LAYOUT = [("Details", ("name",)), ("Giving", (DONATIONS_PANEL,))]
+DONATION_LINK = re.compile(r'href="/donations/\d+/"')
 INSPECTOR = re.compile(r'<aside class="inspector".*?</aside>', re.DOTALL)
 
 
@@ -135,3 +136,39 @@ def test_a_disabled_plugin_s_panel_leaves_the_page_and_keeps_its_place(
 
     admin_crm.enable_plugin("donations")
     assert "No Donations" in _inspector(clerk_client, jane)
+
+
+def test_the_panel_links_every_donation_so_an_older_one_can_be_refunded(
+    clerk_client: Client, clerk_crm: Crm, jane: int, panel_placed: None
+) -> None:
+    for day in ("01", "02", "03", "04"):
+        _record(clerk_client, jane, date_accepted=f"2026-03-{day}")
+    # Newest first, so the oldest Donation is last.
+    oldest = clerk_crm.perform(ContactDonations(jane))[-1]
+    all_url = f"/donations/contacts/{jane}/"
+
+    inspector = _inspector(clerk_client, jane)
+    assert f'<a href="{all_url}">All 4 Donations</a>' in inspector
+    assert f'href="/donations/{oldest.id}/"' not in inspector
+
+    listed = clerk_client.get(all_url).text
+    assert len(DONATION_LINK.findall(listed)) == 4
+    assert f'<a href="/donations/{oldest.id}/">Mar 1, 2026</a>' in listed
+    donation_page = clerk_client.get(f"/donations/{oldest.id}/").text
+    assert f'href="/donations/{oldest.id}/refund/"' in donation_page
+
+
+def test_the_panel_has_no_list_link_when_it_shows_every_donation(
+    clerk_client: Client, jane: int, panel_placed: None
+) -> None:
+    _record(clerk_client, jane)
+
+    assert "All 1 Donations" not in _inspector(clerk_client, jane)
+
+
+def test_staff_without_the_permission_cannot_list_a_contact_s_donations(
+    staff_client: Client, donations_installed: None, crm: Crm
+) -> None:
+    jane = crm.create_contact({"kind": "person", "name": "Jane Smith"}).id
+
+    assert staff_client.get(f"/donations/contacts/{jane}/").status_code == 403
