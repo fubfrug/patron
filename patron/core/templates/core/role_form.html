@@ -4,7 +4,7 @@
   <h1>New Role</h1>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Save</button></p>
   </form>
   <p><a href="{% url 'roles' %}">All Roles</a></p>

@@ -7,7 +7,7 @@
     <h2 id="new-batch-heading">Start a Deposit batch</h2>
     <form method="post" aria-labelledby="new-batch-heading">
       {% csrf_token %}
-      {{ form.as_div }}
+      <div class="fields">{{ form.as_div }}</div>
       <p><button type="submit">Start batch</button></p>
     </form>
   {% endif %}

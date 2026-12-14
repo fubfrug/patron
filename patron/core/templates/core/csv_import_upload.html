@@ -6,7 +6,7 @@
   {% if error %}<p class="errorlist">{{ error }}</p>{% endif %}
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Upload</button></p>
   </form>
 {% endblock %}
