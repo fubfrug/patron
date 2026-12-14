@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -13,13 +15,14 @@ from pytest_django.fixtures import Settings
 
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
+from patron.donations.commands import DonationRecord, RecordDonation
 from tests.test_ldap_sign_in import LDAP_SETTINGS
 from tests.test_site_header import ADMIN_GROUPS, menu_groups
 
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
 # Each URL name a page answers a GET with, and the path the smoke test opens for it. `{contact}`,
-# `{role}`, and `{group}` stand for records that the test creates.
+# `{role}`, `{group}`, and `{donation}` stand for records that the test creates.
 SIGNED_IN_PAGES = {
     "home": "/",
     "two_step": "/accounts/two-step/",
@@ -46,7 +49,12 @@ SIGNED_IN_PAGES = {
     "plugin": "/plugins/widgets/",
     "invitations": "/access/invitations/",
     "donations:record_donation": "/donations/contacts/{contact}/new/",
+    "donations:donation": "/donations/{donation}/",
+    "donations:record_refund": "/donations/{donation}/refund/",
+    "donations:void_donation": "/donations/{donation}/void/",
 }
+# The Donations preset Roles the Admin joins, so every Donations page opens for them.
+DONATIONS_PRESETS = {"Donations clerk", "Comptroller"}
 # The status of each is 200, except a wrong invitation link, which answers 404 with a page.
 SIGNED_OUT_PAGES = {
     "login": ("/accounts/login/", 200),
@@ -101,10 +109,17 @@ def maria(admin_crm: Crm) -> ContactRecord:
 
 
 @pytest.fixture
-def admin_records_donations(admin_crm: Crm, admin_user: User, donations_installed: None) -> None:
-    """Let the Admin open the Donations pages too, so the smoke test reaches every page."""
-    [clerk] = [role for role in admin_crm.list_roles() if role.name == "Donations clerk"]
-    admin_crm.create_group("Donations clerks", role_ids=[clerk.id], member_ids=[admin_user.id])
+def admin_records_donations(
+    admin_crm: Crm, admin_user: User, maria: ContactRecord, donations_installed: None
+) -> DonationRecord:
+    """Let the Admin open the Donations pages too, so the smoke test reaches every page.
+
+    Return a Donation from Maria for the pages that show one.
+    """
+    presets = [role for role in admin_crm.list_roles() if role.name in DONATIONS_PRESETS]
+    role_ids = [role.id for role in presets]
+    admin_crm.create_group("Donations clerks", role_ids=role_ids, member_ids=[admin_user.id])
+    return admin_crm.perform(RecordDonation(maria.id, date(2026, 3, 2), Decimal("20"), "cash"))
 
 
 def _url_names(resolver: URLResolver, prefix: str = "") -> set[str]:
@@ -137,11 +152,13 @@ def test_each_signed_in_page_links_the_stylesheet(
     admin_client: Client,
     admin_crm: Crm,
     maria: ContactRecord,
-    admin_records_donations: None,
+    admin_records_donations: DonationRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
-    path = SIGNED_IN_PAGES[name].format(contact=maria.id, role=role.id, group=group.id)
+    path = SIGNED_IN_PAGES[name].format(
+        contact=maria.id, role=role.id, group=group.id, donation=admin_records_donations.id
+    )
 
     response = admin_client.get(path)
 
@@ -192,11 +209,13 @@ def test_each_signed_in_page_renders_with_the_menu(
     admin_client: Client,
     admin_crm: Crm,
     maria: ContactRecord,
-    admin_records_donations: None,
+    admin_records_donations: DonationRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
-    path = SIGNED_IN_PAGES[name].format(contact=maria.id, role=role.id, group=group.id)
+    path = SIGNED_IN_PAGES[name].format(
+        contact=maria.id, role=role.id, group=group.id, donation=admin_records_donations.id
+    )
 
     page = admin_client.get(path).text
 

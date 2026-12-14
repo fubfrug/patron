@@ -14,6 +14,7 @@ from django.core.management import CommandError, call_command
 from patron.core.crm import Crm
 from patron.core.plugin_audit import missing_audit_triggers
 from patron.donations.commands import RecordDonation
+from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
 
 
 def _record(crm: Crm, donor_id: int) -> None:
@@ -95,3 +96,23 @@ def test_donations_migrate_to_zero_and_back_without_an_error(db: None) -> None:
     call_command("migrate", "donations", verbosity=0)
 
     assert missing_audit_triggers() == []
+
+
+def test_a_refund_and_a_void_are_audited(
+    clerk_crm: Crm, comptroller_crm: Crm, comptroller_user: User
+) -> None:
+    donor = clerk_crm.create_contact({"kind": "person", "name": "Jane Smith"})
+    check = clerk_crm.perform(
+        RecordDonation(donor.id, date(2026, 3, 2), Decimal("100"), "check", "1042")
+    )
+    refund = clerk_crm.perform(RecordRefund(check.id, date(2026, 4, 1), Decimal("10")))
+
+    comptroller_crm.perform(VoidDonation(refund.id, "Wrong amount."))
+
+    entries = _donation_entries(clerk_crm, donor.id)
+    assert [event for event, _ in entries] == [
+        "donation.created",
+        "donation.created",
+        "donation.updated",
+    ]
+    assert entries[-1] == ("donation.updated", f"user:{comptroller_user.pk}")

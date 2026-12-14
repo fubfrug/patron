@@ -11,6 +11,8 @@ The plugin's migration attaches the core's audit trigger to each one's table:
 
 `migrate` then refuses to finish while a listed table exists with no trigger, so a plugin
 can't forget one.
+
+A table whose rows must never be deleted, such as Donations, also gets `refuse_delete_trigger`.
 """
 
 from __future__ import annotations
@@ -45,6 +47,23 @@ def attach_audit_trigger(table: str, event_noun: str, contact_column: str) -> mi
             f"DROP TRIGGER {table}_refuse_truncate ON {table};"
             f" DROP TRIGGER {table}_audit ON {table};"
         ),
+    )
+
+
+def refuse_delete_trigger(table: str, message: str) -> migrations.RunSQL:
+    """Return the migration operation that refuses every delete from `table` with `message`.
+
+    It holds for raw SQL too. Removing the plugin is the one path that may still delete the
+    rows (migration `core.0027_refuse_delete`).
+    """
+    quoted_message = message.replace("'", "''")
+    return migrations.RunSQL(
+        f"""
+        CREATE TRIGGER {table}_refuse_delete
+        BEFORE DELETE ON {table}
+        FOR EACH ROW EXECUTE FUNCTION refuse_delete('{quoted_message}');
+        """,
+        reverse_sql=f"DROP TRIGGER {table}_refuse_delete ON {table};",
     )
 
 
