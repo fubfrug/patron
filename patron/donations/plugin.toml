@@ -10,7 +10,8 @@ retention_notice = "Texas law requires a political committee to keep its records
 
 [permissions]
 "donations:donation.read" = "Read Donations"
-"donations:donation.write" = "Record Donations"
+"donations:donation.write" = "Record Donations, refunds, and chargebacks"
+"donations:donation.void" = "Void Donations"
 
 [preset_roles]
 "Donations clerk" = [
@@ -19,5 +20,6 @@ retention_notice = "Texas law requires a political committee to keep its records
     "core:contact.read",
     "core:contact.write",
 ]
-# Reads Donor records and Donations, but writes nothing and sees no Sensitive fields or notes.
-"Comptroller" = ["donations:donation.read", "core:contact.read"]
+# Reads Donor records and Donations, and voids a mistaken Donation. Records nothing new and sees
+# no Sensitive fields or notes.
+"Comptroller" = ["donations:donation.read", "donations:donation.void", "core:contact.read"]

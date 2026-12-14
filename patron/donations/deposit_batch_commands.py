@@ -1,7 +1,9 @@
 """The Deposit batch Commands: group hand-entered Donations to match them to bank deposits.
 
-A Donation is in at most one Deposit batch. Reading batches needs the Permission to read
-Donations, and changing them needs the Permission to record Donations.
+A Donation is in at most one Deposit batch. Only a Donation that is not voided can join one:
+a refund or chargeback is money going back, not money deposited. A Donation voided after it
+joined stays in its batch, marked voided, but leaves the batch's total. Reading batches needs
+the Permission to read Donations, and changing them needs the Permission to record Donations.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from decimal import Decimal
 from typing import ClassVar
 
 from django.core.exceptions import ValidationError
-from django.db.models import Count, QuerySet, Sum
+from django.db.models import Count, Q, QuerySet, Sum
 from django.utils.formats import date_format
 
 from patron.donations.commands import DONATION_READ, DONATION_WRITE, DonationRecord
@@ -54,8 +56,8 @@ class CreateDepositBatch(Command[DepositBatchRecord]):
 class AddToDepositBatch(Command[DepositBatchRecord]):
     """Add Donations to a Deposit batch, all of them or none.
 
-    A Donation already in this batch stays. A Donation in another batch, or one accepted after
-    the deposit date, refuses the whole add.
+    A Donation already in this batch stays. A refund, a voided Donation, a Donation in another
+    batch, or one accepted after the deposit date refuses the whole add.
     """
 
     permission: ClassVar[str] = DONATION_WRITE
@@ -146,7 +148,7 @@ class DepositBatchDonations(Command[list[DonationRecord]]):
 
 @dataclass(frozen=True)
 class UnbatchedDonations(Command[list[DonationRecord]]):
-    """List the Donations in no Deposit batch that were accepted by a date, newest first.
+    """List the Donations that may join a batch accepted by a date, newest first.
 
     A deposit can hold only Donations accepted on or before the day it went to the bank.
     """
@@ -157,7 +159,7 @@ class UnbatchedDonations(Command[list[DonationRecord]]):
     accepted_by: date
 
     def handle(self, crm: Crm) -> list[DonationRecord]:
-        donations = Donation.objects.filter(
+        donations = _may_join_a_batch().filter(
             deposit_batch__isnull=True, date_accepted__lte=self.accepted_by
         )
         return _donation_records(donations.order_by("-date_accepted", "-id"))
@@ -171,12 +173,24 @@ def _find_batch(batch_id: int) -> DepositBatch:
         raise NotFoundError(f"No Deposit batch has id {batch_id}.") from None
 
 
+def _may_join_a_batch() -> QuerySet[Donation]:
+    """Return the Donations that may join a batch: no refunds or chargebacks, none voided."""
+    return Donation.objects.filter(kind=Donation.Kind.DONATION, void_reason="")
+
+
 def _refuse_if_it_cannot_join(donation: Donation, batch: DepositBatch) -> None:
-    """Refuse a Donation in another batch, or one accepted after the deposit went to the bank."""
+    """Refuse a Donation that may not join any batch, one in another batch, or one accepted
+    after the deposit went to the bank."""
     described = (
-        f"The Donation of {dollars(donation.amount)} accepted"
+        f"The {donation.get_kind_display().lower()} of {dollars(abs(donation.amount))} accepted"
         f" {date_format(donation.date_accepted, 'M j, Y')}"
     )
+    if donation.kind != Donation.Kind.DONATION:
+        raise ValidationError(
+            f"{described} can't join a Deposit batch: only a Donation can, not a refund."
+        )
+    if donation.voided:
+        raise ValidationError(f"{described} is voided, so it can't join a Deposit batch.")
     if donation.deposit_batch_id not in (None, batch.id):
         raise ValidationError(f"{described} is already in a Deposit batch.")
     if donation.date_accepted > batch.deposit_date:
@@ -184,9 +198,11 @@ def _refuse_if_it_cannot_join(donation: Donation, batch: DepositBatch) -> None:
 
 
 def _batches_with_totals() -> QuerySet[DepositBatch]:
+    """Return the batches with the total and count of their Donations that are not voided."""
+    counted = Q(donations__void_reason="")
     return DepositBatch.objects.annotate(
-        total=Sum("donations__amount", default=Decimal("0.00")),
-        donation_count=Count("donations"),
+        total=Sum("donations__amount", filter=counted, default=Decimal("0.00")),
+        donation_count=Count("donations", filter=counted),
     )
 
 

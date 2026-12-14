@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from pytest_django.fixtures import Settings
 
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
+from patron.donations.commands import DonationRecord, RecordDonation
 from patron.donations.deposit_batch_commands import CreateDepositBatch, DepositBatchRecord
 from tests.test_ldap_sign_in import LDAP_SETTINGS
 from tests.test_site_header import ADMIN_GROUPS, menu_groups
@@ -21,7 +23,7 @@ from tests.test_site_header import ADMIN_GROUPS, menu_groups
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
 # Each URL name a page answers a GET with, and the path the smoke test opens for it. `{contact}`,
-# `{role}`, `{group}`, and `{batch}` stand for records that the test creates.
+# `{role}`, `{group}`, `{donation}`, and `{batch}` stand for records that the test creates.
 SIGNED_IN_PAGES = {
     "home": "/",
     "two_step": "/accounts/two-step/",
@@ -51,7 +53,12 @@ SIGNED_IN_PAGES = {
     "donations:joint_check": "/donations/contacts/{contact}/joint-check/",
     "donations:deposit_batches": "/donations/deposit-batches/",
     "donations:deposit_batch": "/donations/deposit-batches/{batch}/",
+    "donations:donation": "/donations/{donation}/",
+    "donations:record_refund": "/donations/{donation}/refund/",
+    "donations:void_donation": "/donations/{donation}/void/",
 }
+# The Donations preset Roles the Admin joins, so every Donations page opens for them.
+DONATIONS_PRESETS = {"Donations clerk", "Comptroller"}
 # The status of each is 200, except a wrong invitation link, which answers 404 with a page.
 SIGNED_OUT_PAGES = {
     "login": ("/accounts/login/", 200),
@@ -114,14 +121,21 @@ def maria(admin_crm: Crm) -> ContactRecord:
 
 
 @pytest.fixture
-def admin_records_donations(admin_crm: Crm, admin_user: User, donations_installed: None) -> None:
-    """Let the Admin open the Donations pages too, so the smoke test reaches every page."""
-    [clerk] = [role for role in admin_crm.list_roles() if role.name == "Donations clerk"]
-    admin_crm.create_group("Donations clerks", role_ids=[clerk.id], member_ids=[admin_user.id])
+def admin_records_donations(
+    admin_crm: Crm, admin_user: User, maria: ContactRecord, donations_installed: None
+) -> DonationRecord:
+    """Let the Admin open the Donations pages too, so the smoke test reaches every page.
+
+    Return a Donation from Maria for the pages that show one.
+    """
+    presets = [role for role in admin_crm.list_roles() if role.name in DONATIONS_PRESETS]
+    role_ids = [role.id for role in presets]
+    admin_crm.create_group("Donations clerks", role_ids=role_ids, member_ids=[admin_user.id])
+    return admin_crm.perform(RecordDonation(maria.id, date(2026, 3, 2), Decimal("20"), "cash"))
 
 
 @pytest.fixture
-def batch(admin_crm: Crm, admin_records_donations: None) -> DepositBatchRecord:
+def batch(admin_crm: Crm, admin_records_donations: DonationRecord) -> DepositBatchRecord:
     return admin_crm.perform(CreateDepositBatch(date(2026, 3, 6)))
 
 
@@ -155,12 +169,17 @@ def test_each_signed_in_page_links_the_stylesheet(
     admin_client: Client,
     admin_crm: Crm,
     maria: ContactRecord,
+    admin_records_donations: DonationRecord,
     batch: DepositBatchRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
     path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id, role=role.id, group=group.id, batch=batch.id
+        contact=maria.id,
+        role=role.id,
+        group=group.id,
+        donation=admin_records_donations.id,
+        batch=batch.id,
     )
 
     response = admin_client.get(path)
@@ -212,12 +231,17 @@ def test_each_signed_in_page_renders_with_the_menu(
     admin_client: Client,
     admin_crm: Crm,
     maria: ContactRecord,
+    admin_records_donations: DonationRecord,
     batch: DepositBatchRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
     path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id, role=role.id, group=group.id, batch=batch.id
+        contact=maria.id,
+        role=role.id,
+        group=group.id,
+        donation=admin_records_donations.id,
+        batch=batch.id,
     )
 
     page = admin_client.get(path).text

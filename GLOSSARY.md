@@ -173,6 +173,18 @@ _Avoid_: Anonymous donation, orphan payment
 The way a Donation arrived, such as ActBlue, Square, check, or cash.
 _Avoid_: Source, channel, platform
 
+**Refund**:
+Money the organization gives back from a Donation, recorded as a negative entry linked to that Donation. The Donation itself never changes. Its Refunds and Chargebacks together never exceed it.
+_Avoid_: Reversal, credit, return
+
+**Chargeback**:
+Money the Donor's bank takes back from a Donation. Patron records it the same way as a Refund.
+_Avoid_: Dispute, reversal
+
+**Void**:
+Marking a Donation, Refund, or Chargeback that was entered by mistake, with the reason. A voided entry stays on the record, marked as voided, and no longer counts toward giving. Nothing deletes a Donation.
+_Avoid_: Delete, cancel, remove
+
 **Comptroller**:
 The person who files the organization's campaign finance reports and reads, but does not edit, Donor records.
 _Avoid_: Treasurer, finance

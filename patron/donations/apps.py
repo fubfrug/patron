@@ -21,6 +21,8 @@ class DonationsConfig(AppConfig):
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.
         from patron.donations.commands import (
             ContactDonations,
+            DonationRefunds,
+            GetDonation,
             IsCorporateOrLaborDonor,
             MarkCorporateOrLaborDonor,
             RecordDonation,
@@ -39,6 +41,7 @@ class DonationsConfig(AppConfig):
         from patron.donations.donation_import import DONATIONS_TARGET
         from patron.donations.giving_figures import GIVING_FIGURES
         from patron.donations.pages import DONATIONS_PANEL
+        from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
         from patron.plugin_contract import (
             MenuPage,
             register_command,
@@ -56,6 +59,10 @@ class DonationsConfig(AppConfig):
             RecordDonation,
             RecordJointCheck,
             ContactDonations,
+            GetDonation,
+            DonationRefunds,
+            RecordRefund,
+            VoidDonation,
             MarkCorporateOrLaborDonor,
             IsCorporateOrLaborDonor,
             CreateDepositBatch,

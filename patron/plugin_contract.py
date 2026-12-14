@@ -20,10 +20,10 @@ from patron.core.import_targets import (
 )
 from patron.core.key_figures import Figure, KeyFigure, register_key_figure
 from patron.core.permissions import PermissionDeniedError
-from patron.core.plugin_audit import attach_audit_trigger
+from patron.core.plugin_audit import attach_audit_trigger, refuse_delete_trigger
 from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
 from patron.core.plugin_panels import Panel, register_panel
-from patron.core.record_lookup import ContactNotFoundError, NotFoundError
+from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
 from patron.core.site_navigation import MenuPage, register_menu_page
 
 __all__ = [
@@ -42,6 +42,8 @@ __all__ = [
     "Panel",
     "PermissionDeniedError",
     "attach_audit_trigger",
+    "find_record",
+    "refuse_delete_trigger",
     "register_command",
     "register_erase_handler",
     "register_import_target",

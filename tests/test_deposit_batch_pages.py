@@ -17,6 +17,7 @@ from patron.donations.deposit_batch_commands import (
     DepositBatchDonations,
     DepositBatches,
 )
+from patron.donations.refunds_and_voids import VoidDonation
 
 BATCHES_URL = "/donations/deposit-batches/"
 DEPOSIT_DATE = date(2026, 3, 6)
@@ -174,3 +175,18 @@ def test_a_disabled_plugin_s_menu_link_leaves_the_menu(
     admin_crm.disable_plugin("donations")
 
     assert "Deposit batches" not in clerk_client.get("/contacts/").text
+
+
+def test_a_voided_donation_shows_as_voided_and_leaves_the_total(
+    clerk_client: Client, clerk_crm: Crm, comptroller_crm: Crm, jane: int, batch_id: int
+) -> None:
+    kept = _record(clerk_crm, jane, "250.00")
+    voided = _record(clerk_crm, jane, "100.00")
+    clerk_crm.perform(AddToDepositBatch(batch_id, (kept, voided)))
+    comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+
+    page = clerk_client.get(f"{BATCHES_URL}{batch_id}/").text
+
+    assert "<strong>Voided</strong>" in page
+    assert "$350.00" not in page
+    assert '<dd class="figure-value">$250.00</dd>' in page

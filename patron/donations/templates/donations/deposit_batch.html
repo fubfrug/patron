@@ -27,7 +27,7 @@
             <tr>
               <td>{{ donation.date_accepted|date:"M j, Y" }}</td>
               <th scope="row"><a href="{% url 'contact' donation.donor_id %}">{{ donor }}</a></th>
-              <td>{{ donation.payment_shown }}</td>
+              <td>{{ donation.payment_shown }}{% if donation.voided %} · <strong>Voided</strong>{% endif %}</td>
               <td class="number">{{ donation.amount_shown }}</td>
               {% if can_change %}
                 <td>

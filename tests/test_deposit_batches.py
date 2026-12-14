@@ -24,6 +24,7 @@ from patron.donations.deposit_batch_commands import (
     RemoveFromDepositBatch,
     UnbatchedDonations,
 )
+from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
 
 DEPOSIT_DATE = date(2026, 3, 6)
 
@@ -231,3 +232,45 @@ def test_batch_changes_are_audited(clerk_crm: Crm, donor_id: int) -> None:
         if entry.event_type.startswith("donation.")
     ]
     assert donation_events == ["donation.created", "donation.updated"]
+
+
+def test_a_refund_is_not_offered_and_cannot_join_a_batch(clerk_crm: Crm, donor_id: int) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    donation = _record(clerk_crm, donor_id, "100.00")
+    refund = clerk_crm.perform(RecordRefund(donation, date(2026, 3, 4), Decimal("40.00"))).id
+
+    unbatched = clerk_crm.perform(UnbatchedDonations(accepted_by=DEPOSIT_DATE))
+    assert [entry.id for entry in unbatched] == [donation]
+    with pytest.raises(ValidationError, match="not a refund"):
+        clerk_crm.perform(AddToDepositBatch(batch.id, (donation, refund)))
+
+    assert clerk_crm.perform(DepositBatchDonations(batch.id)) == []
+
+
+def test_a_voided_donation_is_not_offered_and_cannot_join_a_batch(
+    clerk_crm: Crm, comptroller_crm: Crm, donor_id: int
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    voided = _record(clerk_crm, donor_id, "100.00")
+    comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+
+    assert clerk_crm.perform(UnbatchedDonations(accepted_by=DEPOSIT_DATE)) == []
+    with pytest.raises(ValidationError, match="voided"):
+        clerk_crm.perform(AddToDepositBatch(batch.id, (voided,)))
+
+
+def test_a_donation_voided_in_a_batch_stays_listed_but_leaves_the_total(
+    clerk_crm: Crm, comptroller_crm: Crm, donor_id: int
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    kept = _record(clerk_crm, donor_id, "250.00")
+    voided = _record(clerk_crm, donor_id, "100.00")
+    clerk_crm.perform(AddToDepositBatch(batch.id, (kept, voided)))
+
+    comptroller_crm.perform(VoidDonation(voided, "Entered twice."))
+
+    [after] = clerk_crm.perform(DepositBatches())
+    assert after.total == Decimal("250.00")
+    assert after.donation_count == 1
+    listed = clerk_crm.perform(DepositBatchDonations(batch.id))
+    assert [(entry.id, entry.voided) for entry in listed] == [(kept, False), (voided, True)]

@@ -10,7 +10,7 @@ from patron.plugin_contract import attach_audit_trigger
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("donations", "0002_corporate_or_labor_donors"),
+        ("donations", "0003_refunds_and_voids"),
     ]
 
     operations = [
