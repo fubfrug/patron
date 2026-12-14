@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Donations · {{ donor.heading }} · Patron{% endblock %}
+{% block content %}
+  <p><a href="{% url 'contact' donor.id %}">{{ donor.heading }}</a></p>
+  <h1 id="donations-heading">Donations from {{ donor.heading }}</h1>
+  {% if donations %}
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="donations-heading">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Date accepted</th>
+            <th scope="col">Kind</th>
+            <th scope="col">Payment method</th>
+            <th scope="col" class="number">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for donation in donations %}
+            <tr>
+              <th scope="row"><a href="{% url 'donations:donation' donation.id %}">{{ donation.date_accepted|date:"M j, Y" }}</a></th>
+              <td>{{ donation.kind_label }}{% if donation.voided %} · <strong>Voided</strong>{% endif %}</td>
+              <td>{{ donation.payment_shown }}</td>
+              <td class="number">{{ donation.amount_shown }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-area">No Donations yet.</p>
+  {% endif %}
+{% endblock %}

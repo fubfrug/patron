@@ -1,9 +1,9 @@
-"""Refunds and voids lock the original Donation's row, so two writes at once can't break a rule.
+"""Refunds, voids, and batch adds lock the Donation's row, so two writes at once can't break a rule.
 
 Two refunds at once could together give back more than the Donation brought in, and a refund
-beside a void of its original could leave a live refund on a voided Donation. Each of these
-writes locks the original's row with `SELECT ... FOR UPDATE` and checks again under the lock:
-`handle` runs the same checks as `validate`, with `lock=True`.
+beside a void of its original could leave a live refund on a voided Donation. A void beside an
+add to a Deposit batch could put a voided Donation in the batch. Each of these writes locks the
+Donation's row with `SELECT ... FOR UPDATE` and checks again under the lock.
 
 A test runs in one transaction, so it can't start a second write to watch it wait. A second
 connection can't see the test's uncommitted rows either, and a transactional test can't empty
@@ -23,6 +23,7 @@ from django.db import connection
 
 from patron.core.crm import Crm
 from patron.donations.commands import DonationRecord, RecordDonation
+from patron.donations.deposit_batch_commands import AddToDepositBatch, CreateDepositBatch
 from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
 
 type Write = Callable[[Crm, Crm, DonationRecord], object]
@@ -54,10 +55,13 @@ def holds_row_lock_on_donations() -> bool:
         lambda clerk, comptroller, check: comptroller.perform(
             VoidDonation(check.id, "Entered twice.")
         ),
+        lambda clerk, comptroller, check: clerk.perform(
+            AddToDepositBatch(clerk.perform(CreateDepositBatch(date(2026, 3, 6))).id, (check.id,))
+        ),
     ],
-    ids=["refund", "void"],
+    ids=["refund", "void", "add to a deposit batch"],
 )
-def test_a_refund_or_a_void_takes_a_row_lock_on_donations(
+def test_a_refund_a_void_or_a_batch_add_takes_a_row_lock_on_donations(
     clerk_crm: Crm, comptroller_crm: Crm, write: Write
 ) -> None:
     donor = clerk_crm.create_contact({"kind": "person", "name": "Jane Smith"})

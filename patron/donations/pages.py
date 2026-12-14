@@ -67,6 +67,15 @@ def record_donation_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     return redirect("contact", contact_id=donor.id)
 
 
+@login_required
+def contact_donations_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """List every Donation, refund, and chargeback of the Contact, each linked to its page."""
+    crm = Crm(request.user)
+    donations = crm.perform(ContactDonations(contact_id))
+    context = {"donor": crm.get_contact(contact_id), "donations": donations}
+    return render(request, "donations/contact_donations.html", context)
+
+
 @require_POST
 @login_required
 def mark_corporate_or_labor_donor_page(request: HttpRequest, contact_id: int) -> HttpResponse:
@@ -206,6 +215,7 @@ def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
+        "all_url": reverse("donations:contact_donations", args=[record.id]),
         "record_url": reverse("donations:record_donation", args=[record.id]) if can_write else "",
         "is_corporate_or_labor": is_marked,
         "mark_url": mark_url if can_change_mark else "",

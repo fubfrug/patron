@@ -11,6 +11,7 @@ from patron.donations.deposit_batch_pages import (
     remove_from_deposit_batch_page,
 )
 from patron.donations.pages import (
+    contact_donations_page,
     joint_check_page,
     mark_corporate_or_labor_donor_page,
     record_donation_page,
@@ -22,6 +23,7 @@ from patron.donations.refund_and_void_pages import (
 )
 
 urlpatterns = [
+    path("contacts/<int:contact_id>/", contact_donations_page, name="contact_donations"),
     path("contacts/<int:contact_id>/new/", record_donation_page, name="record_donation"),
     path("contacts/<int:contact_id>/joint-check/", joint_check_page, name="joint_check"),
     path(

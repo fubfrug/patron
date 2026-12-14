@@ -49,6 +49,7 @@ SIGNED_IN_PAGES = {
     "plugins": "/plugins/",
     "plugin": "/plugins/widgets/",
     "invitations": "/access/invitations/",
+    "donations:contact_donations": "/donations/contacts/{contact}/",
     "donations:record_donation": "/donations/contacts/{contact}/new/",
     "donations:joint_check": "/donations/contacts/{contact}/joint-check/",
     "donations:deposit_batches": "/donations/deposit-batches/",
