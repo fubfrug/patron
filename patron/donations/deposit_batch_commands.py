@@ -54,7 +54,8 @@ class CreateDepositBatch(Command[DepositBatchRecord]):
 class AddToDepositBatch(Command[DepositBatchRecord]):
     """Add Donations to a Deposit batch, all of them or none.
 
-    A Donation already in this batch stays. A Donation in another batch refuses the whole add.
+    A Donation already in this batch stays. A Donation in another batch, or one accepted after
+    the deposit date, refuses the whole add.
     """
 
     permission: ClassVar[str] = DONATION_WRITE
@@ -76,7 +77,7 @@ class AddToDepositBatch(Command[DepositBatchRecord]):
         if len(donations) != len(set(self.donation_ids)):
             raise NotFoundError("A Donation to add does not exist.")
         for donation in donations:
-            _refuse_if_in_another_batch(donation, batch.id)
+            _refuse_if_it_cannot_join(donation, batch)
         Donation.objects.filter(id__in=self.donation_ids, deposit_batch__isnull=True).update(
             deposit_batch=batch
         )
@@ -170,13 +171,16 @@ def _find_batch(batch_id: int) -> DepositBatch:
         raise NotFoundError(f"No Deposit batch has id {batch_id}.") from None
 
 
-def _refuse_if_in_another_batch(donation: Donation, batch_id: int) -> None:
-    if donation.deposit_batch_id in (None, batch_id):
-        return
-    raise ValidationError(
+def _refuse_if_it_cannot_join(donation: Donation, batch: DepositBatch) -> None:
+    """Refuse a Donation in another batch, or one accepted after the deposit went to the bank."""
+    described = (
         f"The Donation of {dollars(donation.amount)} accepted"
-        f" {date_format(donation.date_accepted, 'M j, Y')} is already in a Deposit batch."
+        f" {date_format(donation.date_accepted, 'M j, Y')}"
     )
+    if donation.deposit_batch_id not in (None, batch.id):
+        raise ValidationError(f"{described} is already in a Deposit batch.")
+    if donation.date_accepted > batch.deposit_date:
+        raise ValidationError(f"{described} was accepted after the deposit, so it can't be in it.")
 
 
 def _batches_with_totals() -> QuerySet[DepositBatch]:

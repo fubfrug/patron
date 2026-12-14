@@ -114,6 +114,19 @@ def test_a_refused_add_adds_none_of_the_donations(clerk_crm: Crm, donor_id: int)
     assert clerk_crm.perform(DepositBatchDonations(second_batch.id)) == []
 
 
+def test_a_donation_accepted_after_the_deposit_cannot_join_it(
+    clerk_crm: Crm, donor_id: int
+) -> None:
+    batch = clerk_crm.perform(CreateDepositBatch(DEPOSIT_DATE))
+    on_the_day = _record(clerk_crm, donor_id, "20.00", accepted=DEPOSIT_DATE)
+    too_late = _record(clerk_crm, donor_id, "100.00", accepted=date(2026, 3, 7))
+
+    with pytest.raises(ValidationError, match="accepted after the deposit"):
+        clerk_crm.perform(AddToDepositBatch(batch.id, (on_the_day, too_late)))
+
+    assert clerk_crm.perform(DepositBatchDonations(batch.id)) == []
+
+
 def test_adding_a_donation_already_in_the_batch_changes_nothing(
     clerk_crm: Crm, donor_id: int
 ) -> None:
