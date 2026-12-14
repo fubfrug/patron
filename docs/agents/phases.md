@@ -15,6 +15,7 @@ The `phased-build` skill (`~/.claude/skills/phased-build/`) reads this file. The
 | 1. Core | `phase-1-core` | #3 to #17 |
 | 1b. Design language | `phase-1-design` | #68 and #69 |
 | 2. Donations | `phase-2-donations` | #18 to #23 |
+| 2b. Forms and the Contact page | `phase-2b-design` | #84, #85, #86, and #88 |
 | 2b. Forms and Contact editing | `phase-2b-contact-editing` | #84 to #86, and #88 |
 | 3. Donation Programs and the Renewal digest | `phase-3-donation-programs` | #24 to #30 |
 | 4. REST API and ActBlue | `phase-4-actblue` | #31 to #38 |
