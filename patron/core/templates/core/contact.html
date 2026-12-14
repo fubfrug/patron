@@ -45,13 +45,7 @@
           </section>
         {% endfor %}
       </aside>
-      <nav class="tabs" aria-label="{{ contact.heading }}">
-        <ul>
-          {% for shown in tabs %}
-            <li><a href="{{ shown.url }}"{% if shown.is_current %} aria-current="page"{% endif %}>{{ shown.label }}{% if shown.count %} <span class="count">{{ shown.count }}</span>{% endif %}</a></li>
-          {% endfor %}
-        </ul>
-      </nav>
+      {% include "core/contact_tabs_part.html" %}
       <div class="tab-body">
         {% include tab.template %}
       </div>

@@ -640,6 +640,66 @@ main.split {
   cursor: pointer;
 }
 
+/*
+ * The Contact page in edit mode. Each input sits where its value shows on the saved page. The
+ * Name input is set at the page title's size. The inspector is 340px wide, so City, State, and
+ * Postal code share a row on its grid of six columns.
+ */
+.contact.editing {
+  --inspector-width: 21.25rem; /* 340px */
+}
+
+.editing .record-header .fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+  margin-bottom: var(--gap);
+}
+
+.editing .record-header input:not([type="radio"]) {
+  min-height: 3.5rem;
+}
+
+.editing .field-name input {
+  font-size: 1.875rem; /* 30px */
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.editing .field-kind fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+}
+
+.editing .inspector .fields {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem 0.5rem;
+}
+
+.editing .inspector .fields > * {
+  grid-column: span 6;
+}
+
+.editing .inspector .field-city {
+  grid-column: span 3;
+}
+
+.editing .inspector .field-state {
+  grid-column: span 1;
+}
+
+.editing .inspector .field-postal_code {
+  grid-column: span 2;
+}
+
+.editing .inspector label {
+  font-size: 0.8125rem; /* 13px */
+}
+
+.editing .inspector :is(input, select) {
+  padding-inline: 0.5rem;
+}
+
 @container (max-width: 44rem) {
   .contact {
     grid-template-columns: minmax(0, 1fr);
@@ -665,6 +725,10 @@ main.split {
     padding-inline: 1rem;
     border-inline-start: 0;
     border-block: 1px solid var(--rule);
+  }
+
+  .editing .record-header .fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -807,7 +871,7 @@ textarea[aria-invalid="true"] {
 /*
  * Buttons. A filled accent button is a view's main action, such as a form's submit. Quieter
  * buttons have a transparent fill and a --control border: links styled as `.button`, and every
- * button in a list, an inline form, the inspector, or the Contact page's tabs.
+ * button in a list, an inline form, the inspector, the Contact page's tabs, or the kind switch.
  */
 
 button,
@@ -838,7 +902,7 @@ button,
   color: var(--danger);
 }
 
-:is(ul.rows, form.inline, .inspector, .tab-body, .beside-record) button {
+:is(ul.rows, form.inline, .inspector, .tab-body, .beside-record, .show-kind) button {
   background: transparent;
   color: var(--accent);
   border-color: var(--control);
