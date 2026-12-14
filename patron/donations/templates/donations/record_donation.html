@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Record a Donation from {{ donor.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>Record a Donation from {{ donor.heading }}</h1>
+  <p>Record a check or cash Donation. Patron records you as the person who entered it.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Record Donation</button></p>
+  </form>
+  <p><a href="{% url 'contact' donor.id %}">Back to {{ donor.heading }}</a></p>
+{% endblock %}

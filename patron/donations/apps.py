@@ -1,0 +1,29 @@
+"""Django app configuration for the Donations plugin."""
+
+from __future__ import annotations
+
+from django.apps import AppConfig
+
+
+class DonationsConfig(AppConfig):
+    """Patron ships Donations, so it loads before an Admin installs it."""
+
+    name = "patron.donations"
+    label = "donations"
+
+    # The audit triggers record every write to these models (ADR 0007). A reader sees their
+    # rows in a Contact's history only with the Permission beside each one.
+    audited_models = {"Donation": "donations:donation.read"}
+
+    def ready(self) -> None:
+        # Imported here: the plugin's modules use models, which Django loads before `ready()`.
+        from patron.donations.commands import ContactDonations, RecordDonation
+        from patron.donations.giving_figures import GIVING_FIGURES
+        from patron.donations.pages import DONATIONS_PANEL
+        from patron.plugin_contract import register_command, register_key_figure, register_panel
+
+        register_command("donations", RecordDonation)
+        register_command("donations", ContactDonations)
+        register_panel("donations", DONATIONS_PANEL)
+        for figure in GIVING_FIGURES:
+            register_key_figure("donations", figure)

@@ -48,6 +48,12 @@ secret = false                   # an Admin can write a secret setting but never
 
 Patron refuses a manifest with an unknown key, so a typo does not go unnoticed.
 
+## What your plugin may import
+
+Import the core only from `patron.plugin_contract`, the Plugin contract's published
+interface. A core module outside it may change in any release. `import-linter` holds each plugin
+in this repository to that rule in CI. Your plugin may query its own tables directly.
+
 ## How Patron finds a plugin
 
 Register your package under the `patron.plugins` entry point group. The entry point name must
@@ -74,7 +80,8 @@ becomes a Django app.
 Patron loads an accepted Feature plugin as a Django app, and runs its migrations, only when one
 of these is true:
 
-- Patron ships the plugin.
+- Patron ships the plugin. Patron lists the plugins it ships in `SHIPPED_PLUGINS`, in
+  `patron/core/plugin_discovery.py`, because Patron itself has no entry points.
 - An Admin installed the plugin, and so accepted the full-access warning.
 
 A third-party Feature plugin therefore starts at the first restart after an Admin installs it.
@@ -95,6 +102,123 @@ Patron found.
 
 A plugin counts as first-party only when its package sits inside the `patron` package.
 
+## Commands
+
+A Command is one operation your plugin offers, a read or a write. Every operation on your
+plugin's records goes through one, so it gets the Permission check and the audit actor of
+[ADR 0006](./adr/0006-plugin-operations-are-commands.md). In phase 4 the REST API exposes each
+registered Command, so an Integration plugin can reach it.
+
+Write each Command as a frozen dataclass of its request:
+
+```python
+from dataclasses import dataclass
+from typing import ClassVar
+
+from patron.plugin_contract import Command, Crm
+
+
+@dataclass(frozen=True)
+class AddWidget(Command[int]):
+    permission: ClassVar[str] = "widgets:widget.write"
+    writes: ClassVar[bool] = True
+
+    name: str
+
+    def validate(self, crm: Crm) -> None:
+        # Raise ValidationError for a bad request. No writes here: no transaction is open yet.
+        Widget(name=self.name).full_clean()
+
+    def handle(self, crm: Crm) -> int:
+        return Widget.objects.create(name=self.name).id
+```
+
+Register each Command once, in your `AppConfig.ready()`, with
+`register_command("widgets", AddWidget)`. Then run it as an actor:
+`crm.perform(AddWidget("Sprocket"))`.
+
+These rules apply to every Command:
+
+- Its Permission is one of your plugin's own, such as `widgets:widget.write`. Patron refuses to
+  register any other, so your Commands stop when an Admin disables your plugin.
+- `perform` refuses a Command that no plugin registered.
+- A write runs `validate`, then runs `handle` in one transaction that names the actor, so the
+  audit triggers record who made each change. A read runs only `handle`.
+- Read Contacts only through the `Crm` you are given. `Crm` hides Sensitive fields from a reader
+  who may not see them.
+- The actor is `crm.actor`.
+
+## Audited tables
+
+The audit triggers must record every write to your tables
+([ADR 0007](./adr/0007-audit-triggers-as-event-log.md)). List each audited model in your
+`AppConfig`, with the Permission that lets a reader see its rows in a Contact's history:
+
+```python
+class WidgetsConfig(AppConfig):
+    name = "widgets"
+    audited_models = {"Widget": "widgets:widget.read"}
+```
+
+Then attach the trigger in the migration that creates the table:
+
+```python
+from patron.plugin_contract import attach_audit_trigger
+
+operations = [
+    migrations.CreateModel(name="Widget", ...),
+    attach_audit_trigger("widgets", "widget", "contact_id"),
+]
+```
+
+The arguments are the table, the start of each audit row's event type (`widget` gives
+`widget.created`), and the column that holds the Contact id.
+
+These rules apply to every audited table:
+
+- `migrate` fails while a table in `audited_models` exists with no trigger.
+- A write with no actor fails. Write through a Command.
+- A Contact's history shows your table's rows only to a reader who holds the Permission you
+  listed. Keep Sensitive data out of your tables: the history shows those rows whole.
+
+## Panels
+
+A panel is a block of the Contact page, such as the notes. Your plugin can offer its own. An
+Admin then places it in a section of the Contact page layout.
+
+```python
+from patron.plugin_contract import ContactRecord, Crm, Panel, register_panel
+
+
+def widget_values(crm: Crm, record: ContactRecord) -> dict[str, object]:
+    return {"widgets": crm.perform(ContactWidgets(record.id))}
+
+
+WIDGETS_PANEL = Panel(
+    "widgets:widgets", "Widgets", "widgets/widgets_panel.html", "widgets:widget.read", widget_values
+)
+```
+
+Then call `register_panel("widgets", WIDGETS_PANEL)` in your `AppConfig.ready()`. The template
+reads what `read` returns as `panel`, such as `{{ panel.widgets }}`, beside the page's
+`contact`.
+
+These rules apply to every panel:
+
+- The name starts with your plugin's name and a colon, as a Key figure's does.
+- Patron shows your panel only where an Admin placed it, and only to people who hold its
+  `permission`.
+- While your plugin is disabled, the panel leaves the page. It keeps its place in the layout
+  and comes back when an Admin enables your plugin again.
+
+## Pages
+
+Put your pages' routes in a `urls` module in your package. Patron mounts them under your
+plugin's name, so `path("contacts/<int:contact_id>/new/", ...)` in the widgets plugin answers
+at `/widgets/contacts/<id>/new/`. Your route names sit in a namespace of the same name, so
+reverse them as `widgets:<route name>`. Each page extends `base.html`, and each read and write goes
+through a Command. To show a Command's `ValidationError` on a form, use `save_or_add_errors`.
+
 ## Merge and erase handlers
 
 Your plugin's records must follow a Contact through a merge and an erasure:
@@ -109,7 +233,7 @@ Register each handler once, when Django loads your plugin:
 ```python
 from django.apps import AppConfig
 
-from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
+from patron.plugin_contract import register_erase_handler, register_merge_handler
 
 
 def move_widgets(kept_id: int, absorbed_id: int) -> None:
@@ -154,9 +278,7 @@ Register your target once, when Django loads your plugin:
 ```python
 from collections.abc import Mapping
 
-from patron.core.contact_matching import MatchResult
-from patron.core.crm import Crm
-from patron.core.import_targets import ImportTarget, register_import_target
+from patron.plugin_contract import Crm, ImportTarget, MatchResult, register_import_target
 
 
 def import_widget(crm: Crm, values: Mapping[str, str]) -> MatchResult:
@@ -192,9 +314,7 @@ A Key figure is one value about a Contact, shown in the row at the top of the Co
 Register each Key figure once, when Django loads your plugin:
 
 ```python
-from patron.core.contact_record import ContactRecord
-from patron.core.crm import Crm
-from patron.core.key_figures import Figure, KeyFigure, register_key_figure
+from patron.plugin_contract import ContactRecord, Crm, Figure, KeyFigure, register_key_figure
 
 
 def count_widgets(crm: Crm, record: ContactRecord) -> Figure | None:

@@ -1,0 +1,12 @@
+{% comment %}The Donations panel in the inspector: the newest Donations, and a link to record one.{% endcomment %}
+{% if panel.donations %}
+  <ul class="rows">
+    {% for donation in panel.donations %}
+      <li><span>{{ donation.date_accepted|date:"M j, Y" }}</span><span>{{ donation.amount_shown }} · {{ donation.payment_method_label }}{% if donation.check_number %} {{ donation.check_number }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% if panel.count > panel.donations|length %}<p class="empty-area">{{ panel.count }} Donations in all.</p>{% endif %}
+{% else %}
+  <p class="empty-area">No Donations yet.</p>
+{% endif %}
+{% if panel.record_url %}<p class="area-link"><a href="{{ panel.record_url }}">Record a Donation</a></p>{% endif %}

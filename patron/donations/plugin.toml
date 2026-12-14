@@ -1,0 +1,23 @@
+# The Donations plugin's Plugin manifest. Patron ships this plugin, so an Admin installs it with
+# no full-access warning.
+name = "donations"
+kind = "feature"
+contract_versions = [1]
+requires = []
+requested_permissions = ["core:contact.read", "core:contact.write"]
+webhook_inbox = false
+retention_notice = "Texas law requires a political committee to keep its records of each contribution for at least two years after the deadline of the report that lists it."
+
+[permissions]
+"donations:donation.read" = "Read Donations"
+"donations:donation.write" = "Record Donations"
+
+[preset_roles]
+"Donations clerk" = [
+    "donations:donation.read",
+    "donations:donation.write",
+    "core:contact.read",
+    "core:contact.write",
+]
+# Reads Donor records and Donations, but writes nothing and sees no Sensitive fields or notes.
+"Comptroller" = ["donations:donation.read", "core:contact.read"]

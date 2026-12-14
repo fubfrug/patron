@@ -200,7 +200,7 @@ def _render_contact(
         "contact": contact,
         "tab": tab,
         "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
-        "sections": arrange(contact, crm.contact_layout(kind)),
+        "sections": arrange(crm, contact, crm.contact_layout(kind)),
         "key_figures": key_figure_row(crm, contact, crm.contact_key_figures(kind)),
         "tags": crm.contact_tags(contact.id),
         "relationships": relationships,

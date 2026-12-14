@@ -97,3 +97,37 @@ def eraser_user(admin_crm: Crm) -> User:
 @pytest.fixture
 def eraser_crm(eraser_user: User) -> Crm:
     return Crm(eraser_user)
+
+
+@pytest.fixture
+def donations_installed(admin_crm: Crm) -> None:
+    admin_crm.install_plugin("donations")
+
+
+def _member_of_preset(admin_crm: Crm, username: str, preset_name: str) -> User:
+    """Return a new user in a Group that holds one preset Role."""
+    user = User.objects.create_user(username=username)
+    [preset] = [role for role in admin_crm.list_roles() if role.name == preset_name]
+    admin_crm.create_group(f"{preset_name} group", role_ids=[preset.id], member_ids=[user.id])
+    return user
+
+
+@pytest.fixture
+def clerk_user(admin_crm: Crm, donations_installed: None) -> User:
+    """A user with the Donations clerk preset Role, who records Donations."""
+    return _member_of_preset(admin_crm, "clerk", "Donations clerk")
+
+
+@pytest.fixture
+def clerk_crm(clerk_user: User) -> Crm:
+    return Crm(clerk_user)
+
+
+@pytest.fixture
+def comptroller_user(admin_crm: Crm, donations_installed: None) -> User:
+    return _member_of_preset(admin_crm, "comptroller", "Comptroller")
+
+
+@pytest.fixture
+def comptroller_crm(comptroller_user: User) -> Crm:
+    return Crm(comptroller_user)
