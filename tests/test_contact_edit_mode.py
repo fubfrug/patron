@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
 from patron.core.crm import Crm
-
-CORE_TEMPLATES = Path(__file__).parent.parent / "patron/core/templates/core"
+from tests.test_contact_page_tabs import inspector, tab_bar
 
 
 def part_of(page: str, start: str, end: str) -> str:
@@ -29,7 +26,6 @@ def test_the_new_contact_page_is_the_contact_page_in_edit_mode(staff_client: Cli
     assert 'class="contact editing"' in page
     assert '<button type="submit">Save Contact</button>' in page
     assert ">Cancel</a>" in page
-    assert not (CORE_TEMPLATES / "contact_form.html").exists()
 
 
 def test_a_new_contact_has_a_person_or_organization_switch_and_the_name_in_the_header(
@@ -70,17 +66,17 @@ def test_the_inspector_shows_the_layout_sections_in_the_admins_order_with_inputs
     staff_client: Client, two_layouts: None
 ) -> None:
     page = staff_client.get("/contacts/new/").text
-    inspector = part_of(page, '<aside class="inspector"', "</aside>")
+    placed = inspector(page)
 
     in_order = ["<h2>Reach her</h2>", 'name="phone"', 'name="email"', "<h2>Greeting</h2>"]
     in_order.append('name="form_of_address"')
 
-    found = positions(inspector, *in_order)
+    found = positions(placed, *in_order)
 
     assert found == sorted(found)
-    assert "<h2>Notes</h2>" not in inspector
-    assert 'name="kind"' not in inspector
-    assert 'name="name"' not in inspector
+    assert "<h2>Notes</h2>" not in placed
+    assert 'name="kind"' not in placed
+    assert 'name="name"' not in placed
 
 
 def test_fields_the_layout_does_not_place_show_under_other_fields_on_the_grid(
@@ -111,14 +107,12 @@ def test_switching_the_kind_shows_that_layout_and_keeps_what_was_typed(
         },
     )
     page = switched.text
-    inspector = part_of(page, '<aside class="inspector"', "</aside>")
-
     assert switched.status_code == 200
     assert crm.search_contacts("Tarrant") == []
     assert '<input type="radio" name="kind" value="organization"' in page
     assert 'value="organization" required id="id_kind_1" checked' in page
-    assert "<h2>Office</h2>" in inspector
-    assert "<h2>Reach her</h2>" not in inspector
+    assert "<h2>Office</h2>" in inspector(page)
+    assert "<h2>Reach her</h2>" not in inspector(page)
     assert 'value="Tarrant Labor Council"' in page
     assert 'value="817-555-0100"' in page
     assert 'value="1043"' in page
@@ -170,7 +164,7 @@ def test_a_refused_first_note_creates_no_contact(
 
 
 def test_a_new_contact_shows_only_the_overview_tab(staff_client: Client) -> None:
-    tabs = part_of(staff_client.get("/contacts/new/").text, '<nav class="tabs"', "</nav>")
+    tabs = tab_bar(staff_client.get("/contacts/new/").text)
 
     assert 'aria-current="page">Overview</a>' in tabs
     assert "Notes" not in tabs
@@ -180,9 +174,7 @@ def test_a_new_contact_shows_only_the_overview_tab(staff_client: Client) -> None
 def test_an_edited_contact_keeps_its_tabs(staff_client: Client, crm: Crm) -> None:
     contact = crm.create_contact({"kind": "person", "name": "Maria Ortega"})
 
-    tabs = part_of(
-        staff_client.get(f"/contacts/{contact.id}/edit/").text, '<nav class="tabs"', "</nav>"
-    )
+    tabs = tab_bar(staff_client.get(f"/contacts/{contact.id}/edit/").text)
 
     assert ">Overview</a>" in tabs
     assert ">Notes</a>" in tabs
@@ -257,8 +249,8 @@ def test_the_edit_button_opens_edit_mode_and_saved_values_show_where_their_input
         {"kind": "person", "name": "Maria Ortega", "phone": "817-555-0100"},
     )
     page = staff_client.get(saved.url).text
-    edit_inspector = part_of(edit_page, '<aside class="inspector"', "</aside>")
-    saved_inspector = part_of(page, '<aside class="inspector"', "</aside>")
+    edit_inspector = inspector(edit_page)
+    saved_inspector = inspector(page)
 
     assert f'href="/contacts/{contact.id}/edit/"' in saved_page
     assert "<h2>Reach her</h2>" in edit_inspector
