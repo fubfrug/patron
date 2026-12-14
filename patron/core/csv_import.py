@@ -22,8 +22,14 @@ from patron.core.audit_actor import audited_transaction
 from patron.core.contact_matching import MatchOutcome, SuggestedMatchRecord
 from patron.core.contact_record import ContactRecord
 from patron.core.csv_rows import CsvFile, CsvRow, read_csv
-from patron.core.import_targets import ImportTarget, offered_target, permitted_targets
+from patron.core.import_targets import (
+    CONTACTS_TARGET,
+    ImportTarget,
+    offered_target,
+    permitted_targets,
+)
 from patron.core.models import ConfirmedImport
+from patron.core.permissions import CONTACT_IMPORT
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -31,11 +37,15 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ImportedRow:
-    """One row the import took, with the Contact it found or created."""
+    """One row the import took, with the Contact it found or created.
+
+    `summary` describes the record a plugin target created, and is blank for a Contacts row.
+    """
 
     line: int
     contact: ContactRecord
     outcome: MatchOutcome
+    summary: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,8 +61,14 @@ class ImportReport:
     A new Contact that resembles an existing one is in `new_contacts`, and its Suggested
     matches are in `suggested_matches`. A row whose Contact already existed is in
     `matched_contacts` and leaves that Contact as it was.
+
+    A plugin target's rows are also in `new_records`, each with the record it created, and
+    `records_label` names those records, such as "Donations". A Contacts import leaves both
+    empty.
     """
 
+    records_label: str
+    new_records: list[ImportedRow]
     new_contacts: list[ImportedRow]
     matched_contacts: list[ImportedRow]
     suggested_matches: list[SuggestedMatchRecord]
@@ -113,8 +129,9 @@ class ImportOperations:
             return self._import(import_target, text, mapping)
 
     def _permitted_target(self, name: str) -> ImportTarget:
-        """Find the offered target, and check that the actor holds its Permission."""
+        """Find the offered target, and check that the actor may import it."""
         target = offered_target(name)
+        self.require(CONTACT_IMPORT)
         self.require(target.permission)
         return target
 
@@ -126,14 +143,20 @@ class ImportOperations:
         for row in csv_file.rows:
             result = _import_row(crm, target, mapping, row)
             (imported if isinstance(result, ImportedRow) else failed).append(result)
-        return self._report(imported, failed)
+        return self._report(target, imported, failed)
 
-    def _report(self, imported: list[ImportedRow], failed: list[FailedRow]) -> ImportReport:
+    def _report(
+        self, target: ImportTarget, imported: list[ImportedRow], failed: list[FailedRow]
+    ) -> ImportReport:
+        records_label = "" if target is CONTACTS_TARGET else target.label
+        new_records = imported if records_label else []
         new_contacts = [row for row in imported if row.outcome != MatchOutcome.MATCHED]
         matched_contacts = [row for row in imported if row.outcome == MatchOutcome.MATCHED]
         new_ids = [row.contact.id for row in new_contacts]
         matches = self.suggested_matches(contact_ids=new_ids)
-        return ImportReport(new_contacts, matched_contacts, matches, failed)
+        return ImportReport(
+            records_label, new_records, new_contacts, matched_contacts, matches, failed
+        )
 
 
 def _spend_dry_run(dry_run_token: str) -> None:
@@ -154,10 +177,10 @@ def _import_row(
     values = {name: value for name, value in zip(mapping, row.cells, strict=True) if name and value}
     try:
         with transaction.atomic():
-            result = target.import_row(crm, values)
+            record = target.import_row(crm, values)
     except ValidationError as error:
         return FailedRow(row.line, _reason(error))
-    return ImportedRow(row.line, result.contact, result.outcome)
+    return ImportedRow(row.line, record.match.contact, record.match.outcome, record.summary)
 
 
 def _check_mapping(
