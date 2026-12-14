@@ -73,6 +73,14 @@ class Donation(models.Model):
     def __str__(self) -> str:
         return f"{self.amount} on {self.date_accepted}"
 
+    @property
+    def voided(self) -> bool:
+        return bool(self.void_reason)
+
+    def live_refunds(self) -> models.QuerySet[Donation]:
+        """Return this Donation's refunds and chargebacks that are not voided."""
+        return self.refunds.filter(void_reason="")
+
     def clean(self) -> None:
         """A check Donation carries its check number. No other entry has one."""
         is_check = (

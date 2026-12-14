@@ -13,8 +13,8 @@ from django.shortcuts import redirect, render
 
 from patron.donations.commands import (
     DONATION_WRITE,
-    ContactDonations,
     DonationRecord,
+    DonationRefunds,
     GetDonation,
 )
 from patron.donations.models import Donation
@@ -59,16 +59,11 @@ def donation_page(request: HttpRequest, donation_id: int) -> HttpResponse:
     crm = Crm(request.user)
     entry = crm.perform(GetDonation(donation_id))
     permissions = crm.permissions()
-    refunds = [
-        refund
-        for refund in crm.perform(ContactDonations(entry.donor_id))
-        if refund.refund_of_id == entry.id
-    ]
-    can_refund = entry.refund_of_id is None and not entry.voided
+    can_refund = not entry.is_refund and not entry.voided
     context = {
         "entry": entry,
         "donor": crm.get_contact(entry.donor_id),
-        "refunds": refunds,
+        "refunds": [] if entry.is_refund else crm.perform(DonationRefunds(entry.id)),
         "can_refund": can_refund and DONATION_WRITE in permissions,
         "can_void": not entry.voided and DONATION_VOID in permissions,
     }

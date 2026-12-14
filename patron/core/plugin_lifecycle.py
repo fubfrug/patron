@@ -228,15 +228,18 @@ def _delete_plugin_tables(plugin: DiscoveredPlugin) -> None:
     Django's `on_delete` rules would refuse or cascade while other tables of the plugin still
     hold rows, so the right order depends on every link between them. Plain `DELETE` needs no
     order: Django makes PostgreSQL check foreign keys at commit, when every table is empty.
-    The audit triggers still record each deleted row.
+    The audit triggers still record each deleted row. A table with `refuse_delete_trigger`
+    lets these deletes through, and only these: the setting is local to this block.
     """
     app_config = _app_config(plugin)
     if app_config is None:
         return
     with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('patron.removing_plugin', 'on', true)")
         for model in app_config.get_models(include_auto_created=True):
             if model._meta.managed and not model._meta.proxy:
                 cursor.execute(f"DELETE FROM {connection.ops.quote_name(model._meta.db_table)}")
+        cursor.execute("SELECT set_config('patron.removing_plugin', '', true)")
 
 
 def _strip_permissions(plugin_name: str) -> None:

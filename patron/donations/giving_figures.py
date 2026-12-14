@@ -32,12 +32,12 @@ def _kept_donations(crm: Crm, record: ContactRecord) -> list[_KeptDonation]:
     entries = [entry for entry in crm.perform(ContactDonations(record.id)) if not entry.voided]
     refunded: defaultdict[int, Decimal] = defaultdict(Decimal)
     for entry in entries:
-        if entry.refund_of_id is not None:
+        if entry.is_refund:
             refunded[entry.refund_of_id] += entry.amount
     return [
         _KeptDonation(entry, entry.amount + refunded[entry.id])
         for entry in entries
-        if entry.refund_of_id is None
+        if not entry.is_refund
     ]
 
 

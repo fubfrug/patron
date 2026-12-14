@@ -5,10 +5,10 @@
   {% if entry.voided %}<p class="notice"><strong>Voided:</strong> {{ entry.void_reason }}</p>{% endif %}
   <dl>
     <dt>Donor</dt><dd><a href="{% url 'contact' donor.id %}">{{ donor.heading }}</a></dd>
-    <dt>{% if entry.refund_of_id %}Date refunded{% else %}Date accepted{% endif %}</dt><dd>{{ entry.date_accepted|date:"M j, Y" }}</dd>
+    <dt>{% if entry.is_refund %}Date refunded{% else %}Date accepted{% endif %}</dt><dd>{{ entry.date_accepted|date:"M j, Y" }}</dd>
     <dt>Amount</dt><dd>{{ entry.amount_shown }}</dd>
     <dt>Payment method</dt><dd>{{ entry.payment_method_label }}{% if entry.check_number %} {{ entry.check_number }}{% endif %}</dd>
-    {% if entry.refund_of_id %}<dt>Gives money back from</dt><dd><a href="{% url 'donations:donation' entry.refund_of_id %}">The original Donation</a></dd>{% endif %}
+    {% if entry.is_refund %}<dt>Gives money back from</dt><dd><a href="{% url 'donations:donation' entry.refund_of_id %}">The original Donation</a></dd>{% endif %}
     <dt>Entered by</dt><dd>{{ entry.entered_by }}</dd>
   </dl>
   {% if can_refund or can_void %}
@@ -17,7 +17,7 @@
       {% if can_void %}<a class="button danger" href="{% url 'donations:void_donation' entry.id %}">Void</a>{% endif %}
     </p>
   {% endif %}
-  {% if entry.refund_of_id is None %}
+  {% if not entry.is_refund %}
     <h2>Refunds</h2>
     {% if refunds %}
       <ul class="rows">

@@ -181,6 +181,18 @@ These rules apply to every audited table:
 - A Contact's history shows your table's rows only to a reader who holds the Permission you
   listed. Keep Sensitive data out of your tables: the history shows those rows whole.
 
+If no one may ever delete a row of a table, such as a record of money, also attach the core's
+refuse-delete trigger. Give it the message a person sees when a delete is refused:
+
+```python
+from patron.plugin_contract import refuse_delete_trigger
+
+operations = [..., refuse_delete_trigger("widgets", "A Widget is never deleted.")]
+```
+
+Every delete fails, raw SQL included. Removing the plugin is the one exception: it still
+empties the table, after the Admin accepts the retention warning.
+
 ## Panels
 
 A panel is a block of the Contact page, such as the notes. Your plugin can offer its own. An

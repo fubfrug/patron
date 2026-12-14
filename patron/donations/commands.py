@@ -11,7 +11,7 @@ from django.db.models import QuerySet
 
 from patron.donations.models import Donation
 from patron.donations.money import dollars
-from patron.plugin_contract import Command, Crm, NotFoundError
+from patron.plugin_contract import Command, Crm, NotFoundError, find_record
 
 DONATION_READ = "donations:donation.read"
 DONATION_WRITE = "donations:donation.write"
@@ -29,9 +29,7 @@ def find_entry(crm: Crm, entry_id: int, *, lock: bool) -> Donation:
     entries: QuerySet[Donation] = Donation.objects.select_related("entered_by")
     if lock:
         entries = entries.select_for_update(of=("self",))
-    entry = entries.filter(pk=entry_id).first()
-    if entry is None:
-        raise DonationNotFoundError(entry_id)
+    entry = find_record(entries, entry_id, DonationNotFoundError)
     crm.get_contact(entry.donor_id)
     return entry
 
@@ -74,6 +72,11 @@ class DonationRecord:
     @property
     def voided(self) -> bool:
         return bool(self.void_reason)
+
+    @property
+    def is_refund(self) -> bool:
+        """Whether the entry is a refund or chargeback, not a Donation."""
+        return self.refund_of_id is not None
 
     @property
     def amount_shown(self) -> str:
@@ -165,3 +168,21 @@ class GetDonation(Command[DonationRecord]):
 
     def handle(self, crm: Crm) -> DonationRecord:
         return DonationRecord.from_donation(find_entry(crm, self.donation_id, lock=False))
+
+
+@dataclass(frozen=True)
+class DonationRefunds(Command[list[DonationRecord]]):
+    """List a Donation's refunds and chargebacks, voided ones included, newest first."""
+
+    permission: ClassVar[str] = DONATION_READ
+    writes: ClassVar[bool] = False
+
+    donation_id: int
+
+    def handle(self, crm: Crm) -> list[DonationRecord]:
+        original = find_entry(crm, self.donation_id, lock=False)
+        refunds = original.refunds.select_related("entered_by")
+        return [
+            DonationRecord.from_donation(refund)
+            for refund in refunds.order_by("-date_accepted", "-id")
+        ]

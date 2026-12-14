@@ -23,11 +23,10 @@ from patron.plugin_contract import Command, Crm
 DONATION_VOID = "donations:donation.void"
 
 
-def _refunded_so_far(original: Donation) -> Decimal:
-    """Return how much the original's refunds and chargebacks gave back, leaving out voids."""
-    live_refunds = original.refunds.filter(void_reason="")
-    total = live_refunds.aggregate(total=Sum("amount"))["total"] or Decimal(0)
-    return -total
+def _left_to_refund(original: Donation) -> Decimal:
+    """Return the original's amount less what its refunds that are not voided gave back."""
+    refunded = original.live_refunds().aggregate(total=Sum("amount"))["total"] or Decimal(0)
+    return original.amount + refunded
 
 
 @dataclass(frozen=True)
@@ -61,7 +60,7 @@ class RecordRefund(Command[DonationRecord]):
         original = find_entry(crm, self.donation_id, lock=lock)
         if original.kind != Donation.Kind.DONATION:
             raise ValidationError("Only a Donation can be refunded, not a refund.")
-        if original.void_reason:
+        if original.voided:
             raise ValidationError("A voided Donation can't be refunded.")
         refund = Donation(
             kind=self.kind,
@@ -73,7 +72,7 @@ class RecordRefund(Command[DonationRecord]):
             entered_by=crm.actor,
         )
         refund.full_clean()
-        left = original.amount - _refunded_so_far(original)
+        left = _left_to_refund(original)
         if self.amount > left:
             raise ValidationError(
                 {"amount": f"A refund can't be more than the {dollars(left)} left to refund."}
@@ -109,7 +108,7 @@ class VoidDonation(Command[DonationRecord]):
     def _check(self, entry: Donation) -> None:
         if not self.reason.strip():
             raise ValidationError({"reason": "Enter the reason for the void."})
-        if entry.void_reason:
+        if entry.voided:
             raise ValidationError("This entry is already voided.")
-        if entry.refunds.filter(void_reason="").exists():
+        if entry.live_refunds().exists():
             raise ValidationError("This Donation has a refund. Void its refunds first.")

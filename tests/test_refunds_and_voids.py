@@ -193,3 +193,31 @@ def test_no_path_deletes_a_donation(
         cursor.execute("DELETE FROM donations WHERE id = %s", [check.id])
 
     assert clerk_crm.perform(ContactDonations(jane)) == [check]
+
+
+def test_an_admin_who_accepts_the_data_loss_can_still_remove_donations(
+    admin_crm: Crm, check: DonationRecord
+) -> None:
+    # Removing a plugin is the one sanctioned way its rows go, with the retention warning first.
+    admin_crm.remove_plugin("donations", accept_data_loss=True)
+
+    statuses = {plugin.name: plugin.state for plugin in admin_crm.list_plugins()}
+    assert statuses["donations"] == "not installed"
+
+
+def test_removing_a_plugin_lets_no_later_delete_through(
+    admin_crm: Crm, admin_user: User, check: DonationRecord
+) -> None:
+    admin_crm.remove_plugin("donations", accept_data_loss=True)
+    admin_crm.install_plugin("donations")
+    donor = admin_crm.create_contact({"kind": "person", "name": "Bob Smith"})
+    [clerk] = [role for role in admin_crm.list_roles() if role.name == "Donations clerk"]
+    admin_crm.create_group("Clerks", role_ids=[clerk.id], member_ids=[admin_user.id])
+    cash = admin_crm.perform(RecordDonation(donor.id, date(2026, 5, 1), Decimal("5"), "cash"))
+
+    with (
+        pytest.raises(ProgrammingError, match="never deleted"),
+        audited_transaction(f"user:{admin_user.pk}"),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute("DELETE FROM donations WHERE id = %s", [cash.id])

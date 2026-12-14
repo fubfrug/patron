@@ -1,8 +1,8 @@
 """Refunds, chargebacks, and voids, and the trigger that refuses to delete a Donation.
 
 A refund or chargeback is a negative row linked to its original Donation. A void sets a reason.
-The trigger makes "no path deletes a Donation" hold even for raw SQL, the way the audit trigger
-holds for every write (ADR 0007).
+The core's refuse-delete trigger makes "no path deletes a Donation" hold even for raw SQL, the
+way the audit trigger holds for every write (ADR 0007). Only removing the plugin deletes rows.
 """
 
 from __future__ import annotations
@@ -10,27 +10,11 @@ from __future__ import annotations
 import django.db.models.deletion
 from django.db import migrations, models
 
-REFUSE_DELETE = """
-CREATE FUNCTION donations_refuse_delete() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'A Donation is never deleted. Void it instead.';
-END;
-$$;
-
-CREATE TRIGGER donations_refuse_delete
-BEFORE DELETE ON donations
-FOR EACH ROW EXECUTE FUNCTION donations_refuse_delete();
-"""
-
-ALLOW_DELETE = """
-DROP TRIGGER donations_refuse_delete ON donations;
-DROP FUNCTION donations_refuse_delete();
-"""
+from patron.plugin_contract import refuse_delete_trigger
 
 
 class Migration(migrations.Migration):
-    dependencies = [("donations", "0001_donations")]
+    dependencies = [("core", "0027_refuse_delete"), ("donations", "0001_donations")]
 
     operations = [
         migrations.RemoveConstraint(
@@ -100,5 +84,5 @@ class Migration(migrations.Migration):
                 violation_error_message="A refund or chargeback needs its original Donation.",
             ),
         ),
-        migrations.RunSQL(REFUSE_DELETE, reverse_sql=ALLOW_DELETE),
+        refuse_delete_trigger("donations", "A Donation is never deleted. Void it instead."),
     ]
