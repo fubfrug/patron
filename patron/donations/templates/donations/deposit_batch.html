@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Deposit of {{ batch.deposit_date|date:"M j, Y" }} · Patron{% endblock %}
+{% block content %}
+  <p><a href="{% url 'donations:deposit_batches' %}">All Deposit batches</a></p>
+  <h1>Deposit of {{ batch.deposit_date|date:"M j, Y" }}</h1>
+  <dl class="batch-total">
+    <dt>Total, to compare with the bank deposit</dt>
+    <dd>{{ batch.total_shown }}</dd>
+    <dt>Donations</dt>
+    <dd>{{ batch.donation_count }} Donation{{ batch.donation_count|pluralize }}</dd>
+  </dl>
+  <h2 id="batch-donations-heading">Donations in this batch</h2>
+  {% if rows %}
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="batch-donations-heading">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Date accepted</th>
+            <th scope="col">Donor</th>
+            <th scope="col">Payment method</th>
+            <th scope="col" class="number">Amount</th>
+            {% if can_change %}<th scope="col"><span class="visually-hidden">Remove</span></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for donation, donor in rows %}
+            <tr>
+              <td>{{ donation.date_accepted|date:"M j, Y" }}</td>
+              <th scope="row"><a href="{% url 'contact' donation.donor_id %}">{{ donor }}</a></th>
+              <td>{{ donation.payment_method_label }}{% if donation.check_number %} {{ donation.check_number }}{% endif %}</td>
+              <td class="number">{{ donation.amount_shown }}</td>
+              {% if can_change %}
+                <td>
+                  <form method="post" action="{% url 'donations:remove_from_deposit_batch' batch.id donation.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" aria-label="Remove {{ donation.amount_shown }} from {{ donor }}">Remove</button>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="3">Total</th>
+            <td class="number"><strong>{{ batch.total_shown }}</strong></td>
+            {% if can_change %}<td></td>{% endif %}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-area">No Donations in this batch yet.</p>
+  {% endif %}
+  {% if add_form %}
+    <h2 id="add-heading">Add Donations</h2>
+    {% if add_form.fields.donations.choices %}
+      <form method="post" action="{% url 'donations:add_to_deposit_batch' batch.id %}" aria-labelledby="add-heading">
+        {% csrf_token %}
+        {{ add_form.as_div }}
+        <p><button type="submit">Add to batch</button></p>
+      </form>
+    {% else %}
+      {{ add_form.non_field_errors }}
+      <p class="empty-area">Every Donation accepted by {{ batch.deposit_date|date:"M j, Y" }} is in a Deposit batch.</p>
+    {% endif %}
+  {% endif %}
+{% endblock %}

@@ -3,6 +3,7 @@
 {% block content %}
   <h1>Record a Donation from {{ donor.heading }}</h1>
   <p>Record a check or cash Donation. Patron records you as the person who entered it.</p>
+  <p>Is it a joint check from two people? <a href="{% url 'donations:joint_check' donor.id %}">Record a joint check</a>.</p>
   <form method="post">
     {% csrf_token %}
     {{ form.as_div }}

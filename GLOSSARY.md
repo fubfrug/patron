@@ -161,6 +161,10 @@ _Avoid_: Date received, gift date, deposit date
 A group of hand-entered Donations that went to the bank together.
 _Avoid_: Deposit, batch
 
+**Joint check**:
+One check from two people, such as "Jane & Bob Smith". Staff split it between two Donors, with shares that add up to the check, or record it under one Donor, the way the gift was meant.
+_Avoid_: Shared check, couple's check
+
 **Unassigned payment**:
 A payment that came in without enough information to know which Donor gave it, waiting for staff to attach a Donor.
 _Avoid_: Anonymous donation, orphan payment

@@ -22,20 +22,26 @@ from django.db import connection, migrations
 from django.db.models import Model
 
 
-def attach_audit_trigger(table: str, event_noun: str, contact_column: str) -> migrations.RunSQL:
+def attach_audit_trigger(
+    table: str, event_noun: str, contact_column: str | None = None
+) -> migrations.RunSQL:
     """Return the migration operation that audits every write to `table`.
 
     Args:
         table: The plugin table to audit.
         event_noun: The start of each audit row's event type: `donation` gives
             `donation.created`, `donation.updated`, and `donation.deleted`.
-        contact_column: The column holding the Contact id the audit row records.
+        contact_column: The column holding the Contact id the audit row records. Leave it out
+            for a table whose rows belong to no Contact: their audit rows have no Contact id.
     """
+    trigger_arguments = f"'{event_noun}'"
+    if contact_column is not None:
+        trigger_arguments += f", '{contact_column}'"
     return migrations.RunSQL(
         f"""
         CREATE TRIGGER {table}_audit
         AFTER INSERT OR UPDATE OR DELETE ON {table}
-        FOR EACH ROW EXECUTE FUNCTION audit_row_change('{event_noun}', '{contact_column}');
+        FOR EACH ROW EXECUTE FUNCTION audit_row_change({trigger_arguments});
 
         CREATE TRIGGER {table}_refuse_truncate
         BEFORE TRUNCATE ON {table}

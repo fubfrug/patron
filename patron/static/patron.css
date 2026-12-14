@@ -915,6 +915,31 @@ th {
   font-weight: 600;
 }
 
+/* Money and counts align right, with digits of one width so the columns line up. */
+:is(th, td).number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A wide table scrolls inside its own region at phone width, not the whole page. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: var(--gap);
+}
+
+.table-scroll table {
+  margin-bottom: 0;
+}
+
+/* A Deposit batch's total, set large like a Key figure, to compare with the bank deposit. */
+.batch-total dd {
+  margin-bottom: 0.75rem;
+  font-size: 1.1875rem; /* 19px */
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 dl {
   margin: 0 0 0.75rem;
 }

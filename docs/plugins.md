@@ -172,7 +172,9 @@ operations = [
 ```
 
 The arguments are the table, the start of each audit row's event type (`widget` gives
-`widget.created`), and the column that holds the Contact id.
+`widget.created`), and the column that holds the Contact id. Leave out the column for a table
+whose rows belong to no one Contact, such as Donations' Deposit batches. Its audit rows then
+name no Contact, so no Contact's history shows them.
 
 These rules apply to every audited table:
 
@@ -218,6 +220,35 @@ plugin's name, so `path("contacts/<int:contact_id>/new/", ...)` in the widgets p
 at `/widgets/contacts/<id>/new/`. Your route names sit in a namespace of the same name, so
 reverse them as `widgets:<route name>`. Each page extends `base.html`, and each read and write goes
 through a Command. To show a Command's `ValidationError` on a form, use `save_or_add_errors`.
+
+### Main menu links
+
+A page that people open on its own, not from a Contact, gets a link in the main menu. Register
+it in your `AppConfig.ready()`:
+
+```python
+from patron.plugin_contract import MenuPage, register_menu_page
+
+register_menu_page(
+    "widgets",
+    MenuPage(
+        "Widget shelf",
+        "widgets:shelf",
+        icon="box",
+        group="Widgets",
+        permission="widgets:widget.read",
+    ),
+)
+```
+
+These rules apply to every menu link:
+
+- The route name is in your plugin's namespace, such as `widgets:shelf`.
+- Your plugin ships the icon, as a template at `templates/icons/<icon>.html` in your package.
+  Follow the icon rules in the [design language](./design/design-language.md#icons).
+- The link sits under its `group` heading, after the core's Contacts pages and before the Admin
+  pages. It shows only to people who hold its `permission`, and only while your plugin is
+  enabled.
 
 ## Merge and erase handlers
 

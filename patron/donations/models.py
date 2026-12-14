@@ -7,6 +7,19 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
+class DepositBatch(models.Model):
+    """A group of hand-entered Donations that went to the bank together."""
+
+    # The day the batch went to the bank, to find it on the bank statement.
+    deposit_date = models.DateField()
+
+    class Meta:
+        db_table = "donation_deposit_batches"
+
+    def __str__(self) -> str:
+        return f"Deposit of {self.deposit_date}"
+
+
 class Donation(models.Model):
     """One gift of money from one Donor on one Date accepted.
 
@@ -27,6 +40,9 @@ class Donation(models.Model):
         error_messages={"invalid_choice": "Choose a Payment method of check or cash."},
     )
     check_number = models.CharField(max_length=30, blank=True)
+    deposit_batch = models.ForeignKey(
+        DepositBatch, on_delete=models.PROTECT, null=True, blank=True, related_name="donations"
+    )
     # The person who entered the Donation, so questions go to them.
     entered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
