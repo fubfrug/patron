@@ -1,25 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Find a Contact · Patron{% endblock %}
+{% block layout %}split{% endblock %}
 {% block content %}
-  <h1>Find a Contact</h1>
-  <form method="get" role="search" class="search">
-    <label for="search-query">Name, email, phone, or tag</label>
-    <input id="search-query" type="search" name="q" value="{{ query }}" autofocus>
-    <button type="submit">Search</button>
-  </form>
-  {% if query.strip %}
-    <ul class="results">
-      {% for contact in contacts %}
-        <li>
-          <a href="{% url 'contact' contact.id %}">{{ contact.heading }}</a>
-          {% if contact.fields.form_of_address %}<br>{{ contact.fields.form_of_address }}{% endif %}
-          {% if contact.fields.phone %}<br><a href="tel:{{ contact.fields.phone }}">{{ contact.fields.phone }}</a>{% endif %}
-        </li>
-      {% empty %}
-        <li>No Contacts match “{{ query }}”.</li>
-      {% endfor %}
-    </ul>
-    {% if more_not_shown %}<p>Only the first {{ contacts|length }} matches are shown. Add more to the search to narrow it.</p>{% endif %}
-  {% endif %}
-  <p><a href="{% url 'new_contact' %}">Add a Contact</a></p>
+  {% include "core/contact_list_pane.html" with open_contact=None %}
+  <div class="record">
+    <p class="empty-record">{% if query.strip %}Pick a Contact from the list to open it.{% else %}Search by name, email, phone, or tag to list Contacts.{% endif %}</p>
+    <p><a class="button" href="{% url 'new_contact' %}">Add a Contact</a></p>
+  </div>
 {% endblock %}

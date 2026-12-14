@@ -47,9 +47,11 @@ def test_the_contact_page_renders_in_the_admins_order(
     client.force_login(staff_user)
 
     page = client.get(f"/contacts/{arranged_maria}/").text
+    # The list pane before the record also names Maria, so look from the inspector on.
+    inspector = page[page.index('<aside class="inspector"') :]
 
     assert _in_page_order(
-        page,
+        inspector,
         "Before you talk",
         "Loves talking about manatees",
         "Judge Ortega",

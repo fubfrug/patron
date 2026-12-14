@@ -185,6 +185,36 @@ These rules apply to every import target:
 - To fail one row, raise `ValidationError`. The import reports the row with your message and carries on with the next row.
 - The dry run runs your `import_row` for real, then rolls the whole import back. Do no outside I/O in it.
 
+## Key figures
+
+A Key figure is one value about a Contact, shown in the row at the top of the Contact page, such as "Given in 2026: $850". The core offers "Contact since" and "Last note". Your plugin can offer its own. An Admin then places it in the Contact page layout, beside the core's Key figures and any field. [ADR 0008](./adr/0008-key-figures-are-offered-items.md) records why.
+
+Register each Key figure once, when Django loads your plugin:
+
+```python
+from patron.core.contact_record import ContactRecord
+from patron.core.crm import Crm
+from patron.core.key_figures import Figure, KeyFigure, register_key_figure
+
+
+def count_widgets(crm: Crm, record: ContactRecord) -> Figure | None:
+    count = ...  # Read the count for record.id through a read Command.
+    return Figure(str(count), note="Last one in March") if count else None
+
+
+WIDGETS_COUNT = KeyFigure("widgets:count", "Widgets", "widgets:widget.read", count_widgets)
+```
+
+Then call `register_key_figure("widgets", WIDGETS_COUNT)` in your `AppConfig.ready()`.
+
+These rules apply to every Key figure:
+
+- The name starts with your plugin's name and a colon, such as `widgets:count`. Patron refuses any other name. No field has a colon in its name, so your Key figure never clashes with one.
+- Patron shows your Key figure only where an Admin placed it, and only to people who hold its `permission`.
+- `read` gets the Contact as its reader may see it. Return `None` when there is nothing to show, and the row closes up.
+- While your plugin is disabled, its Key figures drop out of the row. They come back in place when an Admin enables your plugin again.
+- The note is optional and shows on one line.
+
 ## Preset Roles and upgrades
 
 Each time Patron starts, `sync_plugins` makes each installed plugin's preset Roles match its

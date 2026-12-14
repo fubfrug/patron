@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from pytest_django.fixtures import Settings
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
 from tests.test_ldap_sign_in import LDAP_SETTINGS
+from tests.test_site_header import ADMIN_GROUPS, menu_groups
 
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
@@ -25,6 +27,8 @@ SIGNED_IN_PAGES = {
     "csv_import": "/contacts/import/",
     "suggested_matches": "/contacts/suggested-matches/",
     "contact": "/contacts/{contact}/",
+    "contact_notes": "/contacts/{contact}/notes/",
+    "contact_relationships": "/contacts/{contact}/relationships/",
     "edit_contact": "/contacts/{contact}/edit/",
     "new_relationship": "/contacts/{contact}/relationships/new/?q=Maria",
     "merge_contacts": "/contacts/{contact}/merge/?q=Maria",
@@ -59,7 +63,6 @@ NOT_PAGES = {
     "add_tag": "takes a POST",
     "remove_tag": "takes a POST",
     "remove_relationship": "takes a POST",
-    "add_note": "takes a POST",
     "clone_role": "takes a POST",
     "sensitive_fields": "takes a POST",
     "dismiss_notice": "takes a POST",
@@ -71,17 +74,21 @@ NOT_PAGES = {
 }
 
 
-# The patron package's templates. A panel is a part that a page includes, not a page.
-TEMPLATE_ROOT = Path(__file__).resolve().parent.parent / "patron"
+# The patron package's templates. A panel, a tab, a pane, a part, or an icon is included by a page,
+# not a page of its own.
+PATRON_ROOT = Path(__file__).resolve().parent.parent / "patron"
 NOT_PAGE_TEMPLATES = {"base.html"}
+PART_SUFFIXES = ("_panel.html", "_tab.html", "_pane.html", "_part.html")
 
 
 def page_templates() -> list[Path]:
-    templates = sorted(TEMPLATE_ROOT.glob("**/templates/**/*.html"))
+    templates = sorted(PATRON_ROOT.glob("**/templates/**/*.html"))
     return [
         path
         for path in templates
-        if path.name not in NOT_PAGE_TEMPLATES and not path.name.endswith("_panel.html")
+        if path.name not in NOT_PAGE_TEMPLATES
+        and not path.name.endswith(PART_SUFFIXES)
+        and path.parent.name != "icons"
     ]
 
 
@@ -155,3 +162,75 @@ def test_the_403_page_shares_the_look(staff_client: Client) -> None:
     assert response.status_code == 403
     assert response.text.count(STYLESHEET_LINK) == 1
     assert "<h1>Permission denied</h1>" in response.text
+
+
+@pytest.mark.parametrize("name", sorted(SIGNED_IN_PAGES))
+def test_each_signed_in_page_renders_with_the_menu(
+    name: str, admin_client: Client, admin_crm: Crm, maria: ContactRecord
+) -> None:
+    [role] = admin_crm.list_roles()[:1]
+    [group] = admin_crm.list_groups()[:1]
+    path = SIGNED_IN_PAGES[name].format(contact=maria.id, role=role.id, group=group.id)
+
+    page = admin_client.get(path).text
+
+    assert menu_groups(page) == ADMIN_GROUPS
+
+
+# The color tokens of docs/design/design-language.md, as (light, dark).
+COLOR_TOKENS = {
+    "page": ("#ffffff", "#141518"),
+    "pane": ("#f6f5f1", "#1c1e22"),
+    "selected": ("#e9e6dc", "#2a2c31"),
+    "text": ("#17191e", "#ecebe6"),
+    "muted": ("#5c5f66", "#a8a59c"),
+    "rule": ("#e2dfd6", "#2f3238"),
+    "control": ("#8a8d94", "#7d8089"),
+    "accent": ("#0b57d0", "#8db4ff"),
+    "on-accent": ("#ffffff", "#0d1420"),
+    "success": ("#14613a", "#7fd1a1"),
+    "danger": ("#a3261c", "#ffb4ab"),
+    "notice": ("#fdf3e4", "#3a2a12"),
+    "notice-text": ("#5a3307", "#f5d9b0"),
+    "nav": ("#17191e", "#0c0d10"),
+    "nav-text": ("#c9c6bd", "#c9c6bd"),
+}
+STYLESHEET = PATRON_ROOT / "static" / "patron.css"
+
+
+@pytest.mark.parametrize("token", sorted(COLOR_TOKENS))
+def test_the_stylesheet_defines_each_color_token_for_light_and_dark(token: str) -> None:
+    light, dark = COLOR_TOKENS[token]
+
+    assert f"--{token}: light-dark({light}, {dark});" in STYLESHEET.read_text()
+
+
+def test_the_stylesheet_uses_only_its_color_tokens() -> None:
+    """A hex color outside the token block would not follow light and dark mode."""
+    stylesheet = STYLESHEET.read_text()
+    [tokens, rules] = stylesheet.split("/* End of the color tokens. */")
+
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rules)
+    assert not re.search(r"\b(rgb|hsl|oklch)a?\(", rules)
+
+
+def test_no_page_loads_a_file_from_another_site() -> None:
+    sources = [*page_templates(), PATRON_ROOT / "templates" / "base.html", STYLESHEET]
+
+    for path in sources:
+        text = path.read_text()
+        assert not re.search(r"(src|href)=\"(https?:)?//", text), path
+        assert not re.search(r"url\(\s*[\"']?(https?:)?//", text), path
+        assert "@import" not in text, path
+
+
+def test_patron_serves_figtree_with_its_license(client: Client, db: None) -> None:
+    fonts = PATRON_ROOT / "static" / "fonts"
+    stylesheet = STYLESHEET.read_text()
+
+    assert "Figtree" in (fonts / "OFL.txt").read_text()
+    for font in sorted(fonts.glob("*.woff2")):
+        assert f'url("fonts/{font.name}")' in stylesheet
+        response = client.get(f"/static/fonts/{font.name}")
+        assert response.status_code == 200
+    assert 'font-family: "Figtree", system-ui' in stylesheet

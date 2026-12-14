@@ -1,0 +1,10 @@
+{% comment %}A list of Relationships: what the other Contact is to this one, and a link to it.{% endcomment %}
+{% if links %}
+  <ul class="rows">
+    {% for link in links %}
+      <li><span>{{ link.label }}: <a href="{% url 'contact' link.contact.id %}">{{ link.contact.heading }}</a></span></li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="empty-area">No relationships yet.</p>
+{% endif %}
