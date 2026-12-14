@@ -18,37 +18,32 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from patron.core.contact_fields import (
-    CORE_CONTACT_FIELDS,
-    CUSTOM_VALUE_MAX_LENGTH,
+from patron.core.contact_editing import (
+    FIRST_NOTE_PREFIX,
+    HEADER_FIELDS,
+    NEW_CONTACT_HEADER_FIELDS,
+    SHOW_KIND_BUTTON,
+    chosen_kind,
+    contact_form_class,
+    place_inputs,
+    typed_values,
 )
-from patron.core.contact_layout import arrange, key_figure_row, offered_items
+from patron.core.contact_layout import arrange, key_figure_row
 from patron.core.contact_merge import kept_contact_id
 from patron.core.contact_record import ContactRecord
 from patron.core.contact_search import SEARCH_RESULT_LIMIT
-from patron.core.contact_tabs import NOTES, OVERVIEW, RELATIONSHIPS, ContactTab, shown_tabs
+from patron.core.contact_tabs import (
+    NOTES,
+    OVERVIEW,
+    RELATIONSHIPS,
+    ContactTab,
+    new_contact_tabs,
+    shown_tabs,
+)
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
 from patron.core.models import Contact, Tag
 from patron.core.permissions import CONTACT_ERASE
-
-
-def contact_form_class(crm: Crm) -> type[forms.ModelForm]:
-    """Return a form for the Contact fields the actor may write. `Crm` does the write.
-
-    The core fields come from the model. Each custom field is a text box after them.
-    """
-    writable = crm.writable_contact_fields()
-    core_form = forms.modelform_factory(
-        Contact, fields=[name for name in writable if name in CORE_CONTACT_FIELDS]
-    )
-    custom_boxes = {
-        name: forms.CharField(label=item.label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
-        for name, item in offered_items().items()
-        if name in writable and name not in CORE_CONTACT_FIELDS
-    }
-    return type("ContactForm", (core_form,), custom_boxes)
-
 
 # How many of the newest Relationships the Overview shows before its link to the tab.
 OVERVIEW_RELATIONSHIP_COUNT = 5
@@ -64,6 +59,17 @@ class NoteForm(forms.Form):
 
     text = forms.CharField(label="Note", widget=forms.Textarea(attrs={"rows": 3}))
     sensitive = forms.BooleanField(label="Sensitive", required=False)
+
+
+class FirstNoteForm(NoteForm):
+    """A new Contact's optional first note. `Crm` saves it with the Contact, or neither."""
+
+    text = forms.CharField(
+        label="Note",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Optional. Why you are adding this Contact, such as where you met them.",
+    )
 
 
 class TagForm(forms.Form):
@@ -104,16 +110,6 @@ def _query_suffix(request: HttpRequest) -> str:
 
 
 @login_required
-def new_contact_page(request: HttpRequest) -> HttpResponse:
-    crm = Crm(request.user)
-    form = contact_form_class(crm)(request.POST or None)
-    contact = save_or_add_errors(form, crm.create_contact)
-    if contact is None:
-        return render(request, "core/contact_form.html", {"form": form})
-    return redirect("contact", contact_id=contact.id)
-
-
-@login_required
 def contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     """Show the Contact. The id of a Contact absorbed in a merge leads to the kept Contact."""
     kept_id = kept_contact_id(contact_id)
@@ -141,19 +137,108 @@ def contact_relationships_page(request: HttpRequest, contact_id: int) -> HttpRes
 
 
 @login_required
+def new_contact_page(request: HttpRequest) -> HttpResponse:
+    """Create a Contact on the Contact page in edit mode, with an optional first note.
+
+    The Show button of the kind switch reloads the page in the chosen kind's layout, with
+    what the user typed kept and nothing saved.
+    """
+    crm = Crm(request.user)
+    form_class = contact_form_class(crm, kind_switch=True)
+    form = form_class(request.POST or None)
+    note_form = FirstNoteForm(request.POST or None, prefix=FIRST_NOTE_PREFIX)
+    if request.method != "POST":
+        return _render_new_contact(request, crm, form, note_form)
+    if SHOW_KIND_BUTTON in request.POST:
+        form = form_class(initial=typed_values(form))
+        note_form = FirstNoteForm(initial=typed_values(note_form), prefix=FIRST_NOTE_PREFIX)
+        return _render_new_contact(request, crm, form, note_form, kind_switched=True)
+    if not note_form.is_valid():
+        return _render_new_contact(request, crm, form, note_form)
+    note = note_form.cleaned_data
+    contact = save_or_add_errors(
+        form,
+        lambda data: crm.create_contact(
+            data, first_note=note["text"], note_sensitive=note["sensitive"]
+        ),
+    )
+    if contact is None:
+        return _render_new_contact(request, crm, form, note_form)
+    return redirect("contact", contact_id=contact.id)
+
+
+@login_required
 def edit_contact_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """Edit a Contact on its own page. Only the fields the user changed are written."""
     crm = Crm(request.user)
     contact = crm.get_contact(contact_id)
+    contact_url = reverse("contact", args=[contact.id]) + _query_suffix(request)
     form = contact_form_class(crm)(request.POST or None, initial=dict(contact.fields))
     saved = save_or_add_errors(
         form,
         lambda data: crm.update_contact(
-            contact_id, {name: data[name] for name in form.changed_data}
+            contact.id, {name: data[name] for name in form.changed_data}
         ),
     )
-    if saved is None:
-        return render(request, "core/contact_form.html", {"form": form, "contact": contact})
-    return redirect("contact", contact_id=contact_id)
+    if saved is not None:
+        return redirect(contact_url)
+    context = {
+        **_contact_frame(request, crm, contact, OVERVIEW),
+        "heading": f"Edit {contact.heading}",
+        "inputs": place_inputs(form, crm.contact_layout(_layout_kind(contact)), HEADER_FIELDS),
+        "form": form,
+        "cancel_url": contact_url,
+    }
+    return render(request, "core/contact_edit.html", context)
+
+
+def _render_new_contact(
+    request: HttpRequest,
+    crm: Crm,
+    form: forms.Form,
+    note_form: FirstNoteForm,
+    *,
+    kind_switched: bool = False,
+) -> HttpResponse:
+    """Show the new Contact page in the layout of the kind its switch shows."""
+    layout = crm.contact_layout(chosen_kind(form))
+    context = {
+        "heading": "New Contact",
+        "tabs": new_contact_tabs(request.path),
+        "inputs": place_inputs(form, layout, NEW_CONTACT_HEADER_FIELDS),
+        "form": form,
+        "note_form": note_form,
+        "can_write_sensitive": crm.can_read_sensitive(),
+        # The switch's Show button, when the reader may set the kind.
+        "show_kind_button": SHOW_KIND_BUTTON if "kind" in form.fields else "",
+        "kind_switched": kind_switched,
+        "cancel_url": reverse("search"),
+    }
+    return render(request, "core/contact_edit.html", context)
+
+
+def _layout_kind(contact: ContactRecord) -> str:
+    """Return the kind whose layout the Contact shows.
+
+    A reader who may not see the kind gets the person layout, so the layout can't hint at it.
+    """
+    return str(contact.fields.get("kind", Contact.Kind.PERSON))
+
+
+def _contact_frame(
+    request: HttpRequest, crm: Crm, contact: ContactRecord, tab: ContactTab
+) -> dict[str, object]:
+    """Return what every page of a saved Contact shows around the record: the list pane of
+    the search the user came from, and the tabs with their counts."""
+    relationships = crm.contact_relationships(contact.id)
+    pane = _list_pane(request, crm, contact)
+    counts = {NOTES: len(contact.notes), RELATIONSHIPS: len(relationships)}
+    return {
+        **pane,
+        "contact": contact,
+        "relationships": relationships,
+        "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
+    }
 
 
 @require_POST
@@ -190,20 +275,15 @@ def _render_contact(
     """
     # The id of a Contact absorbed in a merge gives the kept Contact. Read the rest by its id.
     contact = crm.get_contact(contact_id)
-    # A reader who may not see the kind gets the person layout, so the layout can't hint at it.
-    kind = contact.fields.get("kind", Contact.Kind.PERSON)
-    relationships = crm.contact_relationships(contact.id)
-    pane = _list_pane(request, crm, contact)
-    counts = {NOTES: len(contact.notes), RELATIONSHIPS: len(relationships)}
+    kind = _layout_kind(contact)
+    frame = _contact_frame(request, crm, contact, tab)
+    relationships = frame["relationships"]
     context = {
-        **pane,
-        "contact": contact,
+        **frame,
         "tab": tab,
-        "tabs": shown_tabs(contact.id, tab, counts, pane["query_suffix"]),
         "sections": arrange(crm, contact, crm.contact_layout(kind)),
         "key_figures": key_figure_row(crm, contact, crm.contact_key_figures(kind)),
         "tags": crm.contact_tags(contact.id),
-        "relationships": relationships,
         # Relationship ids rise as they are added, so the highest ids are the newest.
         "newest_relationships": sorted(
             relationships, key=lambda link: link.relationship_id, reverse=True
