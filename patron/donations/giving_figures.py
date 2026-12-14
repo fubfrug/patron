@@ -68,10 +68,7 @@ def _last_donation(crm: Crm, record: ContactRecord) -> Figure | None:
     if not donations:
         return None
     newest = donations[0].donation
-    method = newest.payment_method_label.lower()
-    return Figure(
-        date_format(newest.date_accepted, "M j, Y"), note=f"{newest.amount_shown} by {method}"
-    )
+    return Figure(date_format(newest.date_accepted, "M j, Y"), note=newest.amount_and_method)
 
 
 GIVING_FIGURES = (

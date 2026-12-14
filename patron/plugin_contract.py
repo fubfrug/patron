@@ -12,7 +12,12 @@ from patron.core.contact_matching import MatchResult
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
 from patron.core.crm_form_errors import save_or_add_errors
-from patron.core.import_targets import ImportTarget, register_import_target
+from patron.core.import_targets import (
+    CONTACTS_TARGET,
+    ImportedRecord,
+    ImportTarget,
+    register_import_target,
+)
 from patron.core.key_figures import Figure, KeyFigure, register_key_figure
 from patron.core.permissions import PermissionDeniedError
 from patron.core.plugin_audit import attach_audit_trigger, refuse_delete_trigger
@@ -21,12 +26,14 @@ from patron.core.plugin_panels import Panel, register_panel
 from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
 
 __all__ = [
+    "CONTACTS_TARGET",
     "Command",
     "ContactNotFoundError",
     "ContactRecord",
     "Crm",
     "Figure",
     "ImportTarget",
+    "ImportedRecord",
     "KeyFigure",
     "MatchResult",
     "NotFoundError",

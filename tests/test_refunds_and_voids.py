@@ -221,3 +221,20 @@ def test_removing_a_plugin_lets_no_later_delete_through(
         connection.cursor() as cursor,
     ):
         cursor.execute("DELETE FROM donations WHERE id = %s", [cash.id])
+
+
+def test_a_refund_follows_its_donation_through_a_merge(
+    clerk_crm: Crm, comptroller_crm: Crm, jane: int, check: DonationRecord
+) -> None:
+    refund = clerk_crm.perform(RecordRefund(check.id, date(2026, 4, 1), Decimal("100")))
+    kept = clerk_crm.create_contact({"kind": "person", "name": "Jane Smith"})
+
+    clerk_crm.merge_contacts(kept.id, jane)
+
+    entries = clerk_crm.perform(ContactDonations(kept.id))
+    assert [(entry.id, entry.donor_id) for entry in entries] == [
+        (refund.id, kept.id),
+        (check.id, kept.id),
+    ]
+    comptroller_crm.perform(VoidDonation(refund.id, "Wrong amount."))
+    assert comptroller_crm.perform(VoidDonation(check.id, "Entered twice.")).voided
