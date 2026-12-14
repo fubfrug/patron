@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Corporate or labor Donor not marked · Patron{% endblock %}
+{% block content %}
+  <h1>Corporate or labor Donor not marked</h1>
+  <p>{{ reason }}</p>
+  <p><a href="{% url 'contact' contact_id %}">Back to the Contact</a></p>
+{% endblock %}
