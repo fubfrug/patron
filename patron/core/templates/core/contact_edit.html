@@ -19,13 +19,14 @@ shows on the saved page, so nothing moves when staff save. One form holds the wh
       <div class="fields">
         {% for input in inputs.header %}{% include "core/contact_input_part.html" %}{% endfor %}
       </div>
-      {% if show_kind_button %}
-        <p class="show-kind"><button type="submit" name="{{ show_kind_button }}" value="kind" formnovalidate{% if kind_switched %} data-return-focus{% endif %}>Show this kind's fields</button></p>
-      {% endif %}
       <p class="actions">
         <button type="submit">Save Contact</button>
         <a class="button" href="{{ cancel_url }}">Cancel</a>
       </p>
+      {% comment %}Save Contact comes first, so Enter in a field saves instead of switching.{% endcomment %}
+      {% if show_kind_button %}
+        <p class="show-kind"><button type="submit" name="{{ show_kind_button }}" value="kind" formnovalidate{% if kind_switched %} data-return-focus{% endif %}>Show this kind's fields</button></p>
+      {% endif %}
     </header>
     <aside class="inspector" aria-label="About this Contact">
       {% for section in inputs.sections %}

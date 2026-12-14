@@ -266,3 +266,25 @@ def test_the_edit_button_opens_edit_mode_and_saved_values_show_where_their_input
     assert saved.url == f"/contacts/{contact.id}/?q=Maria"
     assert "<h2>Reach her</h2>" in saved_inspector
     assert "817-555-0100" in saved_inspector
+
+
+def test_an_invalid_first_note_shows_its_error_and_saves_nothing(
+    staff_client: Client, crm: Crm
+) -> None:
+    response = staff_client.post(
+        "/contacts/new/",
+        {"kind": "person", "name": "Maria Ortega", "note-text": "hello\x00world"},
+    )
+
+    assert response.status_code == 200
+    assert "Null characters are not allowed." in response.text
+    assert crm.search_contacts("Maria Ortega") == []
+
+
+def test_pressing_enter_in_a_field_saves_the_contact(staff_client: Client) -> None:
+    """The browser presses a form's first submit button, so Save Contact must come first."""
+    page = staff_client.get("/contacts/new/").text
+    form = part_of(page, '<form class="contact editing"', "</form>")
+
+    assert form.index('<button type="submit">Save Contact</button>') == form.index("<button")
+    assert form.index("Save Contact") < form.index('name="show-kind"')

@@ -153,8 +153,8 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
         form = form_class(initial=typed_values(form))
         note_form = FirstNoteForm(initial=typed_values(note_form), prefix=FIRST_NOTE_PREFIX)
         return _render_new_contact(request, crm, form, note_form, kind_switched=True)
-    # Every first note field is optional, so this only fills in `cleaned_data`.
-    note_form.is_valid()
+    if not note_form.is_valid():
+        return _render_new_contact(request, crm, form, note_form)
     note = note_form.cleaned_data
     contact = save_or_add_errors(
         form,
