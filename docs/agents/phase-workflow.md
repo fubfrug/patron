@@ -50,7 +50,11 @@ Run at most five implementers at once.
 1. Create the phase branch from `main` and push it.
 2. Find the frontier: open tickets in the phase with no open blocker and no assignee.
 3. For each frontier ticket, up to five implementers at once, assign the ticket to `@me` and start `impl-issue-<n>`. Give the implementer a context pointer to this document's [implementer steps](#implementer-steps), the ticket number, and the phase branch. Keep the task message short. The ticket and the spec carry the detail.
-4. When an implementer reports its PR, wait for CI to pass, then squash-merge the PR into the phase branch.
+4. When an implementer reports its PR, check that the PR's branch contains the phase branch tip. Run `git fetch`, then `git merge-base --is-ancestor origin/phase-<k>-<name> origin/issue-<n>-<slug>`. Exit code 0 means the branch contains the tip.
+   - If the branch is behind, send the PR back to its implementer. The implementer merges the tip, keeps a single leaf migration, runs the [implementer step 4](#implementer-steps) checks again, and pushes.
+   - When the branch contains the tip, wait for CI to pass on its latest push. Then squash-merge the PR into the phase branch.
+
+   Each merge into the phase branch leaves every other open PR behind the tip, sometimes with conflicting migrations. CI does not rerun on those PRs, so their passing checks are out of date.
 5. Close the ticket with a comment that links the merged PR. GitHub does not auto-close an issue when a PR merges into a branch other than `main`, and an open blocker keeps the next tickets blocked.
 6. Remove the implementer's worktree and end its Herdr terminal.
 7. Repeat from step 2 until every ticket in the phase is closed.
