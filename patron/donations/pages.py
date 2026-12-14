@@ -6,6 +6,7 @@ from collections.abc import Mapping
 
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -66,9 +67,16 @@ def record_donation_page(request: HttpRequest, contact_id: int) -> HttpResponse:
 @require_POST
 @login_required
 def mark_corporate_or_labor_donor_page(request: HttpRequest, contact_id: int) -> HttpResponse:
-    """Mark the Contact as a Corporate or labor Donor, or unmark it, then show the Contact."""
+    """Mark the Contact as a Corporate or labor Donor, or unmark it, then show the Contact.
+
+    A refused mark, such as from a page shown before the Contact became a person, shows why.
+    """
     marked = request.POST.get("marked") == "true"
-    Crm(request.user).perform(MarkCorporateOrLaborDonor(contact_id, marked=marked))
+    try:
+        Crm(request.user).perform(MarkCorporateOrLaborDonor(contact_id, marked=marked))
+    except ValidationError as error:
+        context = {"contact_id": contact_id, "reason": " ".join(error.messages)}
+        return render(request, "donations/mark_refused.html", context, status=409)
     return redirect("contact", contact_id=contact_id)
 
 
@@ -77,14 +85,16 @@ def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
     where to record a Donation or change the mark."""
     donations = crm.perform(ContactDonations(record.id))
     can_write = DONATION_WRITE in crm.permissions()
-    can_mark = can_write and may_be_marked(record.fields)
+    is_marked = crm.perform(IsCorporateOrLaborDonor(record.id))
+    # A marked Contact can always be unmarked, even after it stopped being an organization.
+    can_change_mark = can_write and (is_marked or may_be_marked(record.fields))
     mark_url = reverse("donations:mark_corporate_or_labor_donor", args=[record.id])
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
         "record_url": reverse("donations:record_donation", args=[record.id]) if can_write else "",
-        "is_corporate_or_labor": crm.perform(IsCorporateOrLaborDonor(record.id)),
-        "mark_url": mark_url if can_mark else "",
+        "is_corporate_or_labor": is_marked,
+        "mark_url": mark_url if can_change_mark else "",
     }
 
 

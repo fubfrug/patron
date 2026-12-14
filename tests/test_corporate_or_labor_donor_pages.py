@@ -100,3 +100,30 @@ def test_marking_takes_a_post_only(clerk_client: Client, clerk_crm: Crm, acme: i
 
     assert response.status_code == 405
     assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is False
+
+
+def test_a_marked_contact_whose_kind_changed_to_person_can_still_be_unmarked(
+    clerk_client: Client, clerk_crm: Crm, acme: int
+) -> None:
+    clerk_crm.perform(MarkCorporateOrLaborDonor(acme, marked=True))
+    clerk_crm.update_contact(acme, {"kind": "person"})
+
+    inspector = _inspector(clerk_client, acme)
+    clerk_client.post(_mark_url(acme), {"marked": "false"})
+
+    assert "Unmark as Corporate or labor Donor" in inspector
+    assert "Mark as Corporate or labor Donor" not in inspector.replace("Unmark", "")
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is False
+
+
+def test_marking_a_contact_that_became_a_person_shows_why_it_was_refused(
+    clerk_client: Client, clerk_crm: Crm, acme: int
+) -> None:
+    clerk_crm.update_contact(acme, {"kind": "person"})
+
+    response = clerk_client.post(_mark_url(acme), {"marked": "true"})
+
+    assert response.status_code == 409
+    assert "Only an organization can be a Corporate or labor Donor." in response.text
+    assert f'href="/contacts/{acme}/"' in response.text
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is False
