@@ -23,10 +23,19 @@ class DonationsConfig(AppConfig):
             MarkCorporateOrLaborDonor,
             RecordDonation,
         )
+        from patron.donations.contact_handlers import keep_donations, move_donations
         from patron.donations.giving_figures import GIVING_FIGURES
         from patron.donations.pages import DONATIONS_PANEL
-        from patron.plugin_contract import register_command, register_key_figure, register_panel
+        from patron.plugin_contract import (
+            register_command,
+            register_erase_handler,
+            register_key_figure,
+            register_merge_handler,
+            register_panel,
+        )
 
+        register_merge_handler("donations", move_donations)
+        register_erase_handler("donations", keep_donations)
         register_command("donations", RecordDonation)
         register_command("donations", ContactDonations)
         register_command("donations", MarkCorporateOrLaborDonor)

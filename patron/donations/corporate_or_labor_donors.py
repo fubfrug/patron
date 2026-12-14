@@ -30,3 +30,12 @@ def set_corporate_or_labor_mark(contact_id: int, *, marked: bool) -> None:
         CorporateOrLaborDonor.objects.get_or_create(donor_id=contact_id)
         return
     CorporateOrLaborDonor.objects.filter(donor_id=contact_id).delete()
+
+
+def move_mark_in_merge(kept_id: int, absorbed_id: int) -> None:
+    """Mark the kept Contact if the absorbed Contact was marked, so no mark is lost."""
+    absorbed_mark = CorporateOrLaborDonor.objects.filter(donor_id=absorbed_id)
+    if is_corporate_or_labor_donor(kept_id):
+        absorbed_mark.delete()
+        return
+    absorbed_mark.update(donor_id=kept_id)

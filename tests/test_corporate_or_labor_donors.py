@@ -93,3 +93,33 @@ def test_marking_and_unmarking_are_audited_with_who_did_it(
         ("corporate_or_labor_donor.created", clerk),
         ("corporate_or_labor_donor.deleted", clerk),
     ]
+
+
+def test_a_merge_keeps_the_mark_of_the_absorbed_contact(clerk_crm: Crm, acme: int) -> None:
+    duplicate = clerk_crm.create_contact({"kind": "organization", "name": "Acme Corporation"})
+    clerk_crm.perform(MarkCorporateOrLaborDonor(duplicate.id, marked=True))
+
+    clerk_crm.merge_contacts(acme, duplicate.id)
+
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is True
+
+
+def test_a_merge_of_two_marked_contacts_leaves_the_kept_contact_marked(
+    clerk_crm: Crm, acme: int
+) -> None:
+    duplicate = clerk_crm.create_contact({"kind": "organization", "name": "Acme Corporation"})
+    clerk_crm.perform(MarkCorporateOrLaborDonor(acme, marked=True))
+    clerk_crm.perform(MarkCorporateOrLaborDonor(duplicate.id, marked=True))
+
+    clerk_crm.merge_contacts(acme, duplicate.id)
+
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is True
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(duplicate.id)) is True
+
+
+def test_an_erasure_keeps_the_mark(clerk_crm: Crm, eraser_crm: Crm, acme: int) -> None:
+    clerk_crm.perform(MarkCorporateOrLaborDonor(acme, marked=True))
+
+    eraser_crm.erase_contact(acme)
+
+    assert clerk_crm.perform(IsCorporateOrLaborDonor(acme)) is True
