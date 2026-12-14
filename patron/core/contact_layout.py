@@ -43,8 +43,8 @@ LINKED_FIELDS = {"email": "mailto:", "phone": "tel:"}
 class OfferedItem:
     """A field, panel, or Key figure an Admin may place.
 
-    A panel names the template that draws it, and a plugin's panel carries what reads its
-    values. A field with a link scheme shows its value as a link, such as `tel:` for a phone.
+    A panel names the template that draws it, and a plugin's panel also carries what reads
+    its values. A field with a link scheme shows its value as a link, such as `tel:` for a phone.
     A Key figure carries what reads its value.
     """
 
@@ -57,7 +57,7 @@ class OfferedItem:
 
     @property
     def is_panel(self) -> bool:
-        return bool(self.panel_template) or self.plugin_panel is not None
+        return bool(self.panel_template)
 
     @property
     def is_field(self) -> bool:
@@ -87,7 +87,8 @@ def offered_items() -> dict[str, OfferedItem]:
         for figure in offered_key_figures()
     ]
     plugin_panels = [
-        OfferedItem(panel.name, panel.label, plugin_panel=panel) for panel in offered_panels()
+        OfferedItem(panel.name, panel.label, panel.template, plugin_panel=panel)
+        for panel in offered_panels()
     ]
     items = [*core_fields, *custom_fields, *CORE_PANELS, *plugin_panels, *key_figures]
     return {item.name: item for item in items}
@@ -220,7 +221,7 @@ def _shown_section_item(
     values = _permitted_read(panel, crm, record, permissions)
     if values is None:
         return None
-    return ShownItem(item.label, panel_template=panel.template, panel_values=values)
+    return ShownItem(item.label, panel_template=item.panel_template, panel_values=values)
 
 
 def _permitted_read(

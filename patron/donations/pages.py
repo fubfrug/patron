@@ -29,7 +29,9 @@ from patron.plugin_contract import ContactRecord, Crm, Panel, save_or_add_errors
 # How many of the newest Donations the panel lists.
 PANEL_DONATION_COUNT = 3
 
-_AMOUNT_ATTRS = {"inputmode": "decimal", "autocomplete": "off"}
+# The form attributes of a money field, shared by every Donations form.
+AMOUNT_ATTRS = {"inputmode": "decimal", "autocomplete": "off"}
+_CHECK_NUMBER_ATTRS = {"inputmode": "numeric", "autocomplete": "off"}
 
 
 class DonationForm(forms.Form):
@@ -38,7 +40,7 @@ class DonationForm(forms.Form):
     date_accepted = forms.DateField(
         label="Date accepted", widget=forms.DateInput(attrs={"type": "date"})
     )
-    amount = forms.DecimalField(label="Amount in dollars", widget=forms.TextInput(_AMOUNT_ATTRS))
+    amount = forms.DecimalField(label="Amount in dollars", widget=forms.TextInput(AMOUNT_ATTRS))
     payment_method = forms.ChoiceField(
         label="Payment method", choices=Donation.PaymentMethod.choices, widget=forms.RadioSelect
     )
@@ -46,7 +48,7 @@ class DonationForm(forms.Form):
         label="Check number",
         required=False,
         help_text="For a check only.",
-        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+        widget=forms.TextInput(_CHECK_NUMBER_ATTRS),
     )
 
 
@@ -95,20 +97,20 @@ class JointCheckForm(forms.Form):
     )
     check_number = forms.CharField(
         label="Check number",
-        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+        widget=forms.TextInput(_CHECK_NUMBER_ATTRS),
     )
     amount = forms.DecimalField(
-        label="Check amount in dollars", widget=forms.TextInput(_AMOUNT_ATTRS)
+        label="Check amount in dollars", widget=forms.TextInput(AMOUNT_ATTRS)
     )
     handling = forms.ChoiceField(label="How to record it", widget=forms.RadioSelect)
     second_donor = forms.TypedChoiceField(
         label="Other Donor", coerce=int, required=False, empty_value=None
     )
-    first_amount = forms.DecimalField(required=False, widget=forms.TextInput(_AMOUNT_ATTRS))
+    first_amount = forms.DecimalField(required=False, widget=forms.TextInput(AMOUNT_ATTRS))
     second_amount = forms.DecimalField(
         label="Other Donor's share in dollars",
         required=False,
-        widget=forms.TextInput(_AMOUNT_ATTRS),
+        widget=forms.TextInput(AMOUNT_ATTRS),
     )
 
     def __init__(

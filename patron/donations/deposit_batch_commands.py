@@ -20,7 +20,11 @@ from django.utils.formats import date_format
 from patron.donations.commands import DONATION_READ, DONATION_WRITE, DonationRecord
 from patron.donations.models import DepositBatch, Donation
 from patron.donations.money import dollars
-from patron.plugin_contract import Command, Crm, NotFoundError
+from patron.plugin_contract import Command, Crm, NotFoundError, find_record
+
+
+class DepositBatchNotFoundError(NotFoundError):
+    """No Deposit batch has the requested id."""
 
 
 @dataclass(frozen=True)
@@ -78,8 +82,11 @@ class AddToDepositBatch(Command[DepositBatchRecord]):
         )
         if len(donations) != len(set(self.donation_ids)):
             raise NotFoundError("A Donation to add does not exist.")
+        joinable = set(
+            _may_join_a_batch().filter(id__in=self.donation_ids).values_list("id", flat=True)
+        )
         for donation in donations:
-            _refuse_if_it_cannot_join(donation, batch)
+            _refuse_if_it_cannot_join(donation, batch, joinable=donation.id in joinable)
         Donation.objects.filter(id__in=self.donation_ids, deposit_batch__isnull=True).update(
             deposit_batch=batch
         )
@@ -167,34 +174,38 @@ class UnbatchedDonations(Command[list[DonationRecord]]):
 
 def _find_batch(batch_id: int) -> DepositBatch:
     """Return the batch with its total and count, from `_batches_with_totals`."""
-    try:
-        return _batches_with_totals().get(id=batch_id)
-    except DepositBatch.DoesNotExist:
-        raise NotFoundError(f"No Deposit batch has id {batch_id}.") from None
+    return find_record(_batches_with_totals(), batch_id, DepositBatchNotFoundError)
 
 
 def _may_join_a_batch() -> QuerySet[Donation]:
-    """Return the Donations that may join a batch: no refunds or chargebacks, none voided."""
+    """Return the Donations that may join a batch: no refunds or chargebacks, none voided.
+
+    This is the one statement of the rule. The picker lists from it, and the add refuses any
+    Donation outside it.
+    """
     return Donation.objects.filter(kind=Donation.Kind.DONATION, void_reason="")
 
 
-def _refuse_if_it_cannot_join(donation: Donation, batch: DepositBatch) -> None:
-    """Refuse a Donation that may not join any batch, one in another batch, or one accepted
+def _refuse_if_it_cannot_join(donation: Donation, batch: DepositBatch, *, joinable: bool) -> None:
+    """Refuse a Donation outside `_may_join_a_batch`, one in another batch, or one accepted
     after the deposit went to the bank."""
     described = (
         f"The {donation.get_kind_display().lower()} of {dollars(abs(donation.amount))} accepted"
         f" {date_format(donation.date_accepted, 'M j, Y')}"
     )
-    if donation.kind != Donation.Kind.DONATION:
-        raise ValidationError(
-            f"{described} can't join a Deposit batch: only a Donation can, not a refund."
-        )
-    if donation.voided:
-        raise ValidationError(f"{described} is voided, so it can't join a Deposit batch.")
+    if not joinable:
+        raise ValidationError(f"{described} can't join a Deposit batch: {_why_not(donation)}.")
     if donation.deposit_batch_id not in (None, batch.id):
         raise ValidationError(f"{described} is already in a Deposit batch.")
     if donation.date_accepted > batch.deposit_date:
         raise ValidationError(f"{described} was accepted after the deposit, so it can't be in it.")
+
+
+def _why_not(donation: Donation) -> str:
+    """Explain why `_may_join_a_batch` leaves the Donation out."""
+    if donation.kind != Donation.Kind.DONATION:
+        return "only a Donation can, not a refund"
+    return "it is voided"
 
 
 def _batches_with_totals() -> QuerySet[DepositBatch]:
