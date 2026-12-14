@@ -6,6 +6,9 @@ The Admin joins the Admins Group the way an operator would, through `add_group_m
 
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+
 import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
@@ -13,6 +16,11 @@ from django.test import Client
 
 from patron.core import plugin_handlers
 from patron.core.crm import Crm
+from patron.donations.commands import RecordDonation
+from patron.donations.deposit_batch_commands import CreateDepositBatch
+
+# The Donations preset Roles the Admin joins in `page_records`, so every Donations page opens.
+DONATIONS_PRESETS = {"Donations clerk", "Comptroller"}
 
 
 @pytest.fixture
@@ -102,6 +110,29 @@ def eraser_crm(eraser_user: User) -> Crm:
 @pytest.fixture
 def donations_installed(admin_crm: Crm) -> None:
     admin_crm.install_plugin("donations")
+
+
+@pytest.fixture
+def page_records(admin_crm: Crm, admin_user: User, donations_installed: None) -> dict[str, int]:
+    """Make a record of each kind a page path names, and let the Admin open the Donations pages.
+
+    Return each record's ID by its placeholder in a page path, such as `{contact}`.
+    """
+    maria = admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
+    presets = [role for role in admin_crm.list_roles() if role.name in DONATIONS_PRESETS]
+    role_ids = [role.id for role in presets]
+    admin_crm.create_group("Donations clerks", role_ids=role_ids, member_ids=[admin_user.id])
+    donation = admin_crm.perform(RecordDonation(maria.id, date(2026, 3, 2), Decimal("20"), "cash"))
+    batch = admin_crm.perform(CreateDepositBatch(date(2026, 3, 6)))
+    [role] = admin_crm.list_roles()[:1]
+    [group] = admin_crm.list_groups()[:1]
+    return {
+        "contact": maria.id,
+        "role": role.id,
+        "group": group.id,
+        "donation": donation.id,
+        "batch": batch.id,
+    }
 
 
 def _member_of_preset(admin_crm: Crm, username: str, preset_name: str) -> User:

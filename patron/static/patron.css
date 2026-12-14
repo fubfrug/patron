@@ -354,8 +354,11 @@ main {
   background: var(--page);
 }
 
-/* Forms and prose keep a readable line length. Tables and the Contact page use the width. */
-.record > :is(p, form, dl, ul, ol, fieldset) {
+/*
+ * Only running text keeps a reading width, so a line stays near 70 characters. Forms, lists,
+ * and tables use the record column. The record column holds the Contact page's tab body too.
+ */
+.record :is(p, .helptext) {
   max-width: 42rem;
 }
 
@@ -614,10 +617,6 @@ main.split {
   padding: 0.5rem 2rem 3rem;
 }
 
-.tab-body > * {
-  max-width: 42rem;
-}
-
 /* The tab bar's rule already sits above the first section. */
 .tab-body > :first-child h2 {
   border-top: 0;
@@ -698,6 +697,21 @@ form > p {
   margin: 0 0 var(--gap);
 }
 
+/*
+ * A form page puts its fields in `.fields`: a grid of columns at least 15rem wide, which falls
+ * to one column at phone width. A text area, a group in a fieldset, or the form's errors span
+ * the row. Columns of `auto-fill` keep their width, so a form of one field does not stretch.
+ */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--gap);
+}
+
+.fields > :is(fieldset, .errorlist, div:has(> textarea, > fieldset)) {
+  grid-column: 1 / -1;
+}
+
 label {
   display: block;
   font-weight: 600;
@@ -756,6 +770,16 @@ fieldset {
 legend {
   padding: 0;
   font-weight: 600;
+}
+
+/*
+ * A checkbox list, such as Sensitive fields, sits on a grid of columns at least 13rem wide.
+ * Django renders the list as `fieldset > div > div > label > input`.
+ */
+.fields fieldset > div:has(> div > label > input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  column-gap: var(--gap);
 }
 
 .helptext {

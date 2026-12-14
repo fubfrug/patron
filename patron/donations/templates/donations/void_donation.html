@@ -5,7 +5,7 @@
   <p>From {{ donor.heading }} on {{ entry.date_accepted|date:"M j, Y" }}. Void an entry only when it was a mistake, such as a Donation entered twice. A voided entry stays on the record, marked as voided with your reason, and no longer counts toward giving. A void cannot be undone.</p>
   <form method="post">
     {% csrf_token %}
-    {{ form.as_div }}
+    <div class="fields">{{ form.as_div }}</div>
     <p><button type="submit">Void the {{ entry.kind_label|lower }}</button></p>
   </form>
   <p><a href="{% url 'donations:donation' entry.id %}">Back to the {{ entry.kind_label|lower }}</a></p>

@@ -3,27 +3,20 @@
 from __future__ import annotations
 
 import re
-from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import URLResolver, get_resolver
 from pytest_django.fixtures import Settings
 
-from patron.core.contact_record import ContactRecord
-from patron.core.crm import Crm
-from patron.donations.commands import DonationRecord, RecordDonation
-from patron.donations.deposit_batch_commands import CreateDepositBatch, DepositBatchRecord
 from tests.test_ldap_sign_in import LDAP_SETTINGS
 from tests.test_site_header import ADMIN_GROUPS, menu_groups
 
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
 # Each URL name a page answers a GET with, and the path the smoke test opens for it. `{contact}`,
-# `{role}`, `{group}`, `{donation}`, and `{batch}` stand for records that the test creates.
+# `{role}`, `{group}`, `{donation}`, and `{batch}` stand for the `page_records` fixture's records.
 SIGNED_IN_PAGES = {
     "home": "/",
     "two_step": "/accounts/two-step/",
@@ -58,8 +51,6 @@ SIGNED_IN_PAGES = {
     "donations:record_refund": "/donations/{donation}/refund/",
     "donations:void_donation": "/donations/{donation}/void/",
 }
-# The Donations preset Roles the Admin joins, so every Donations page opens for them.
-DONATIONS_PRESETS = {"Donations clerk", "Comptroller"}
 # The status of each is 200, except a wrong invitation link, which answers 404 with a page.
 SIGNED_OUT_PAGES = {
     "login": ("/accounts/login/", 200),
@@ -116,30 +107,6 @@ def page_templates() -> list[Path]:
     ]
 
 
-@pytest.fixture
-def maria(admin_crm: Crm) -> ContactRecord:
-    return admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
-
-
-@pytest.fixture
-def admin_records_donations(
-    admin_crm: Crm, admin_user: User, maria: ContactRecord, donations_installed: None
-) -> DonationRecord:
-    """Let the Admin open the Donations pages too, so the smoke test reaches every page.
-
-    Return a Donation from Maria for the pages that show one.
-    """
-    presets = [role for role in admin_crm.list_roles() if role.name in DONATIONS_PRESETS]
-    role_ids = [role.id for role in presets]
-    admin_crm.create_group("Donations clerks", role_ids=role_ids, member_ids=[admin_user.id])
-    return admin_crm.perform(RecordDonation(maria.id, date(2026, 3, 2), Decimal("20"), "cash"))
-
-
-@pytest.fixture
-def batch(admin_crm: Crm, admin_records_donations: DonationRecord) -> DepositBatchRecord:
-    return admin_crm.perform(CreateDepositBatch(date(2026, 3, 6)))
-
-
 def _url_names(resolver: URLResolver, prefix: str = "") -> set[str]:
     """Every URL name the resolver reverses, a plugin's with its namespace, as `donations:...`."""
     names = {f"{prefix}{name}" for name in resolver.reverse_dict if isinstance(name, str)}
@@ -168,20 +135,9 @@ def test_every_page_template_extends_the_base() -> None:
 def test_each_signed_in_page_links_the_stylesheet(
     name: str,
     admin_client: Client,
-    admin_crm: Crm,
-    maria: ContactRecord,
-    admin_records_donations: DonationRecord,
-    batch: DepositBatchRecord,
+    page_records: dict[str, int],
 ) -> None:
-    [role] = admin_crm.list_roles()[:1]
-    [group] = admin_crm.list_groups()[:1]
-    path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id,
-        role=role.id,
-        group=group.id,
-        donation=admin_records_donations.id,
-        batch=batch.id,
-    )
+    path = SIGNED_IN_PAGES[name].format(**page_records)
 
     response = admin_client.get(path)
 
@@ -230,20 +186,9 @@ def test_the_403_page_shares_the_look(staff_client: Client) -> None:
 def test_each_signed_in_page_renders_with_the_menu(
     name: str,
     admin_client: Client,
-    admin_crm: Crm,
-    maria: ContactRecord,
-    admin_records_donations: DonationRecord,
-    batch: DepositBatchRecord,
+    page_records: dict[str, int],
 ) -> None:
-    [role] = admin_crm.list_roles()[:1]
-    [group] = admin_crm.list_groups()[:1]
-    path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id,
-        role=role.id,
-        group=group.id,
-        donation=admin_records_donations.id,
-        batch=batch.id,
-    )
+    path = SIGNED_IN_PAGES[name].format(**page_records)
 
     page = admin_client.get(path).text
 

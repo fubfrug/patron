@@ -57,7 +57,7 @@
     {% if add_form.fields.donations.choices %}
       <form method="post" action="{% url 'donations:add_to_deposit_batch' batch.id %}" aria-labelledby="add-heading">
         {% csrf_token %}
-        {{ add_form.as_div }}
+        <div class="fields">{{ add_form.as_div }}</div>
         <p><button type="submit">Add to batch</button></p>
       </form>
     {% else %}
