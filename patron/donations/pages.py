@@ -9,11 +9,14 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from patron.donations.commands import (
     DONATION_READ,
     DONATION_WRITE,
     ContactDonations,
+    IsCorporateOrLaborDonor,
+    MarkCorporateOrLaborDonor,
     RecordDonation,
 )
 from patron.donations.models import Donation
@@ -59,15 +62,32 @@ def record_donation_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     return redirect("contact", contact_id=donor.id)
 
 
+@require_POST
+@login_required
+def mark_corporate_or_labor_donor_page(request: HttpRequest, contact_id: int) -> HttpResponse:
+    """Mark the Contact as a Corporate or labor Donor, or unmark it, then show the Contact."""
+    marked = request.POST.get("marked") == "true"
+    Crm(request.user).perform(MarkCorporateOrLaborDonor(contact_id, marked=marked))
+    return redirect("contact", contact_id=contact_id)
+
+
 def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
-    """The Donations panel's values: the newest Donations, and where to record one."""
+    """The Donations panel's values: the newest Donations, the Corporate or labor mark, and
+    where to record a Donation or change the mark."""
     donations = crm.perform(ContactDonations(record.id))
-    can_record = DONATION_WRITE in crm.permissions()
+    can_write = DONATION_WRITE in crm.permissions()
+    can_mark = can_write and record.fields.get("kind") == "organization"
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
-        "record_url": reverse("donations:record_donation", args=[record.id]) if can_record else "",
+        "record_url": reverse("donations:record_donation", args=[record.id]) if can_write else "",
+        "is_corporate_or_labor": crm.perform(IsCorporateOrLaborDonor(record.id)),
+        "mark_url": _mark_url(record.id) if can_mark else "",
     }
+
+
+def _mark_url(contact_id: int) -> str:
+    return reverse("donations:mark_corporate_or_labor_donor", args=[contact_id])
 
 
 DONATIONS_PANEL = Panel(
