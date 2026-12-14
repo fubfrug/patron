@@ -24,6 +24,7 @@ from patron.core.plugin_audit import attach_audit_trigger, refuse_delete_trigger
 from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
 from patron.core.plugin_panels import Panel, register_panel
 from patron.core.record_lookup import ContactNotFoundError, NotFoundError, find_record
+from patron.core.site_navigation import MenuPage, register_menu_page
 
 __all__ = [
     "CONTACTS_TARGET",
@@ -36,6 +37,7 @@ __all__ = [
     "ImportedRecord",
     "KeyFigure",
     "MatchResult",
+    "MenuPage",
     "NotFoundError",
     "Panel",
     "PermissionDeniedError",
@@ -46,6 +48,7 @@ __all__ = [
     "register_erase_handler",
     "register_import_target",
     "register_key_figure",
+    "register_menu_page",
     "register_merge_handler",
     "register_panel",
     "save_or_add_errors",

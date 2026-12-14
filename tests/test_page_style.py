@@ -16,13 +16,14 @@ from pytest_django.fixtures import Settings
 from patron.core.contact_record import ContactRecord
 from patron.core.crm import Crm
 from patron.donations.commands import DonationRecord, RecordDonation
+from patron.donations.deposit_batch_commands import CreateDepositBatch, DepositBatchRecord
 from tests.test_ldap_sign_in import LDAP_SETTINGS
 from tests.test_site_header import ADMIN_GROUPS, menu_groups
 
 STYLESHEET_LINK = '<link rel="stylesheet" href="/static/patron.css">'
 
 # Each URL name a page answers a GET with, and the path the smoke test opens for it. `{contact}`,
-# `{role}`, `{group}`, and `{donation}` stand for records that the test creates.
+# `{role}`, `{group}`, `{donation}`, and `{batch}` stand for records that the test creates.
 SIGNED_IN_PAGES = {
     "home": "/",
     "two_step": "/accounts/two-step/",
@@ -49,6 +50,9 @@ SIGNED_IN_PAGES = {
     "plugin": "/plugins/widgets/",
     "invitations": "/access/invitations/",
     "donations:record_donation": "/donations/contacts/{contact}/new/",
+    "donations:joint_check": "/donations/contacts/{contact}/joint-check/",
+    "donations:deposit_batches": "/donations/deposit-batches/",
+    "donations:deposit_batch": "/donations/deposit-batches/{batch}/",
     "donations:donation": "/donations/{donation}/",
     "donations:record_refund": "/donations/{donation}/refund/",
     "donations:void_donation": "/donations/{donation}/void/",
@@ -82,6 +86,14 @@ NOT_PAGES = {
     "remove_plugin": "takes a POST",
     "export_plugin": "downloads a file",
     "donations:mark_corporate_or_labor_donor": "takes a POST",
+    "donations:add_to_deposit_batch": "takes a POST; test_deposit_batch_pages renders its errors",
+    "donations:remove_from_deposit_batch": "takes a POST",
+}
+
+# The Admin here also records Donations, so the menu has the Donations group too.
+ADMIN_MENU = {
+    **ADMIN_GROUPS,
+    "Donations": {"/donations/deposit-batches/": "Deposit batches"},
 }
 
 
@@ -122,6 +134,11 @@ def admin_records_donations(
     return admin_crm.perform(RecordDonation(maria.id, date(2026, 3, 2), Decimal("20"), "cash"))
 
 
+@pytest.fixture
+def batch(admin_crm: Crm, admin_records_donations: DonationRecord) -> DepositBatchRecord:
+    return admin_crm.perform(CreateDepositBatch(date(2026, 3, 6)))
+
+
 def _url_names(resolver: URLResolver, prefix: str = "") -> set[str]:
     """Every URL name the resolver reverses, a plugin's with its namespace, as `donations:...`."""
     names = {f"{prefix}{name}" for name in resolver.reverse_dict if isinstance(name, str)}
@@ -153,11 +170,16 @@ def test_each_signed_in_page_links_the_stylesheet(
     admin_crm: Crm,
     maria: ContactRecord,
     admin_records_donations: DonationRecord,
+    batch: DepositBatchRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
     path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id, role=role.id, group=group.id, donation=admin_records_donations.id
+        contact=maria.id,
+        role=role.id,
+        group=group.id,
+        donation=admin_records_donations.id,
+        batch=batch.id,
     )
 
     response = admin_client.get(path)
@@ -210,16 +232,21 @@ def test_each_signed_in_page_renders_with_the_menu(
     admin_crm: Crm,
     maria: ContactRecord,
     admin_records_donations: DonationRecord,
+    batch: DepositBatchRecord,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
     path = SIGNED_IN_PAGES[name].format(
-        contact=maria.id, role=role.id, group=group.id, donation=admin_records_donations.id
+        contact=maria.id,
+        role=role.id,
+        group=group.id,
+        donation=admin_records_donations.id,
+        batch=batch.id,
     )
 
     page = admin_client.get(path).text
 
-    assert menu_groups(page) == ADMIN_GROUPS
+    assert menu_groups(page) == ADMIN_MENU
 
 
 # The color tokens of docs/design/design-language.md, as (light, dark).

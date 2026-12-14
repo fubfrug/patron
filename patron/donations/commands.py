@@ -58,6 +58,7 @@ class DonationRecord:
     payment_method: str
     check_number: str
     entered_by: str
+    deposit_batch_id: int | None
     void_reason: str
 
     @classmethod
@@ -72,6 +73,7 @@ class DonationRecord:
             payment_method=donation.payment_method,
             check_number=donation.check_number,
             entered_by=donation.entered_by.username,
+            deposit_batch_id=donation.deposit_batch_id,
             void_reason=donation.void_reason,
         )
 
@@ -109,6 +111,11 @@ class DonationRecord:
         """The Payment method as people read it, such as "Check"."""
         return Donation.PaymentMethod(self.payment_method).label
 
+    @property
+    def payment_shown(self) -> str:
+        """The Payment method with its check number, if any, such as "Check 1042"."""
+        return f"{self.payment_method_label} {self.check_number}".strip()
+
 
 @dataclass(frozen=True)
 class RecordDonation(Command[DonationRecord]):
@@ -136,18 +143,71 @@ class RecordDonation(Command[DonationRecord]):
         return DonationRecord.from_donation(donation)
 
     def _donation(self, crm: Crm) -> Donation:
-        """Return the Donation, checked and unsaved."""
-        donor = crm.get_contact(self.donor_id)
-        donation = Donation(
-            donor_id=donor.id,
-            date_accepted=self.date_accepted,
-            amount=self.amount,
-            payment_method=self.payment_method,
-            check_number=self.check_number.strip(),
-            entered_by=crm.actor,
+        return _checked_donation(
+            crm,
+            self.donor_id,
+            self.date_accepted,
+            self.amount,
+            self.payment_method,
+            self.check_number,
         )
-        donation.full_clean()
-        return donation
+
+
+@dataclass(frozen=True)
+class RecordJointCheck(Command[list[DonationRecord]]):
+    """Split a joint check, such as one from "Jane & Bob Smith", between two Donors.
+
+    Each Donor gets a check Donation of their share, with the check's number and Date
+    accepted. The shares must add up to the check. To record a joint check under one Donor,
+    use `RecordDonation`.
+    """
+
+    permission: ClassVar[str] = DONATION_WRITE
+    writes: ClassVar[bool] = True
+
+    date_accepted: date
+    check_number: str
+    check_amount: Decimal
+    first_donor_id: int
+    first_amount: Decimal
+    second_donor_id: int
+    second_amount: Decimal
+
+    def validate(self, crm: Crm) -> None:
+        shares = self.first_amount + self.second_amount
+        if shares != self.check_amount:
+            raise ValidationError(
+                f"The two amounts add up to {dollars(shares)}, but the check is for"
+                f" {dollars(self.check_amount)}."
+            )
+        self._donations(crm)
+
+    def handle(self, crm: Crm) -> list[DonationRecord]:
+        donations = self._donations(crm)
+        for donation in donations:
+            donation.save()
+        return [DonationRecord.from_donation(donation) for donation in donations]
+
+    def _donations(self, crm: Crm) -> list[Donation]:
+        """Return each Donor's Donation, checked and unsaved."""
+        donations = [
+            _checked_donation(
+                crm,
+                donor_id,
+                self.date_accepted,
+                amount,
+                Donation.PaymentMethod.CHECK,
+                self.check_number,
+            )
+            for donor_id, amount in (
+                (self.first_donor_id, self.first_amount),
+                (self.second_donor_id, self.second_amount),
+            )
+        ]
+        # Compared after lookup, because an id absorbed in a merge gives the kept Contact.
+        if donations[0].donor_id == donations[1].donor_id:
+            raise ValidationError("Split a joint check between two different Donors.")
+        return donations
 
 
 @dataclass(frozen=True)
@@ -231,3 +291,29 @@ class DonationRefunds(Command[list[DonationRecord]]):
             DonationRecord.from_donation(refund)
             for refund in refunds.order_by("-date_accepted", "-id")
         ]
+
+
+def _checked_donation(
+    crm: Crm,
+    donor_id: int,
+    date_accepted: date,
+    amount: Decimal,
+    payment_method: str,
+    check_number: str,
+) -> Donation:
+    """Return a Donation entered by the `Crm`'s actor, checked and unsaved.
+
+    The Donor is any Contact the actor may read. An id absorbed in a merge gives the kept
+    Contact.
+    """
+    donor = crm.get_contact(donor_id)
+    donation = Donation(
+        donor_id=donor.id,
+        date_accepted=date_accepted,
+        amount=amount,
+        payment_method=payment_method,
+        check_number=check_number.strip(),
+        entered_by=crm.actor,
+    )
+    donation.full_clean()
+    return donation
