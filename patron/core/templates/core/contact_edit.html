@@ -38,7 +38,7 @@ shows on the saved page, so nothing moves when staff save. One form holds the wh
         </section>
       {% endfor %}
     </aside>
-    {% include "core/contact_tabs_part.html" %}
+    {% include "core/contact_tabs_part.html" with tabs_label=contact.heading|default:heading %}
     <div class="tab-body">
       {% if matches %}
         {% comment %}Focus starts on the notice, so a screen reader reads it after the reload.{% endcomment %}

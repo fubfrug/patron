@@ -60,11 +60,12 @@ def test_a_note_for_a_missing_contact_is_not_found(crm: Crm) -> None:
 
 
 def test_a_new_contact_gets_its_first_note_in_the_same_save(crm: Crm, staff_user: User) -> None:
-    contact = crm.create_contact(
+    check = crm.create_contact_after_check(
         {"kind": "person", "name": "Maria Ortega"}, first_note="Met at the block walk"
     )
 
-    [note] = contact.notes
+    assert check.contact is not None
+    [note] = check.contact.notes
     assert note.text == "Met at the block walk"
     assert note.author == staff_user
 
@@ -73,7 +74,7 @@ def test_a_refused_first_note_leaves_no_new_contact(volunteer_user: User, crm: C
     volunteer_crm = Crm(volunteer_user)
 
     with pytest.raises(PermissionDeniedError):
-        volunteer_crm.create_contact(
+        volunteer_crm.create_contact_after_check(
             {"kind": "person", "name": "Maria Ortega"},
             first_note="Avoid mentioning her ex-spouse",
             note_sensitive=True,

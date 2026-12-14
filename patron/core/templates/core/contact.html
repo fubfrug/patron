@@ -45,7 +45,7 @@
           </section>
         {% endfor %}
       </aside>
-      {% include "core/contact_tabs_part.html" %}
+      {% include "core/contact_tabs_part.html" with tabs_label=contact.heading %}
       <div class="tab-body">
         {% include tab.template %}
       </div>

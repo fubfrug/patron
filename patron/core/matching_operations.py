@@ -52,7 +52,7 @@ class MatchingOperations:
     _valid_new_contact: Callable[[Mapping[str, object]], Contact]
     _record: Callable[[Contact], ContactRecord]
     _hidden_fields: Callable[[], frozenset[str]]
-    _save_new_contact: Callable[..., None]
+    add_note: Callable[..., object]
     merge_contacts: Callable[[int, int], None]
 
     def find_or_suggest(self, fields: Mapping[str, object]) -> MatchResult:
@@ -98,12 +98,15 @@ class MatchingOperations:
         with audited_transaction(self._audit_actor):
             contact_matching.lock_matching()
             reasons = contact_matching.candidates(fields).reasons()
-            unchecked = not reasons.keys() <= set(checked_ids)
-            if not unchecked:
-                self._save_new_contact(contact, first_note, note_sensitive=note_sensitive)
+            all_checked = reasons.keys() <= set(checked_ids)
+            if all_checked:
+                contact.save()
+                # If `add_note` refuses the note, the transaction rolls back the Contact too.
+                if first_note:
+                    self.add_note(contact.id, first_note, sensitive=note_sensitive)
                 contact_matching.suggest(contact.id, reasons)
         # The notice only shows the matches, so it is built after the lock is released.
-        if unchecked:
+        if not all_checked:
             return NewContactCheck(None, self._possible_matches(reasons))
         return NewContactCheck(self._record(contact), ())
 
