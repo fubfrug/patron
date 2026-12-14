@@ -45,6 +45,11 @@ class DonationRecord:
         return dollars(self.amount)
 
     @property
+    def amount_and_method(self) -> str:
+        """The amount and how it was paid, as people read them, such as "$250.00 by check"."""
+        return f"{self.amount_shown} by {self.payment_method_label.lower()}"
+
+    @property
     def payment_method_label(self) -> str:
         """The Payment method as people read it, such as "Check"."""
         return Donation.PaymentMethod(self.payment_method).label

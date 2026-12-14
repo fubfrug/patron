@@ -23,13 +23,12 @@ from patron.core.contact_matching import MatchOutcome, SuggestedMatchRecord
 from patron.core.contact_record import ContactRecord
 from patron.core.csv_rows import CsvFile, CsvRow, read_csv
 from patron.core.import_targets import (
-    CONTACTS_TARGET,
     ImportTarget,
+    import_permissions,
     offered_target,
     permitted_targets,
 )
 from patron.core.models import ConfirmedImport
-from patron.core.permissions import CONTACT_IMPORT
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -62,9 +61,9 @@ class ImportReport:
     matches are in `suggested_matches`. A row whose Contact already existed is in
     `matched_contacts` and leaves that Contact as it was.
 
-    A plugin target's rows are also in `new_records`, each with the record it created, and
-    `records_label` names those records, such as "Donations". A Contacts import leaves both
-    empty.
+    A plugin target's rows are also in `new_records`, each with a summary of the record it
+    created, and `records_label` names those records, such as "Donations". A Contacts import
+    creates no other record, so its `new_records` is empty.
     """
 
     records_label: str
@@ -131,8 +130,8 @@ class ImportOperations:
     def _permitted_target(self, name: str) -> ImportTarget:
         """Find the offered target, and check that the actor may import it."""
         target = offered_target(name)
-        self.require(CONTACT_IMPORT)
-        self.require(target.permission)
+        for permission in import_permissions(target):
+            self.require(permission)
         return target
 
     def _import(self, target: ImportTarget, text: str, mapping: Sequence[str]) -> ImportReport:
@@ -148,14 +147,13 @@ class ImportOperations:
     def _report(
         self, target: ImportTarget, imported: list[ImportedRow], failed: list[FailedRow]
     ) -> ImportReport:
-        records_label = "" if target is CONTACTS_TARGET else target.label
-        new_records = imported if records_label else []
+        new_records = [row for row in imported if row.summary]
         new_contacts = [row for row in imported if row.outcome != MatchOutcome.MATCHED]
         matched_contacts = [row for row in imported if row.outcome == MatchOutcome.MATCHED]
         new_ids = [row.contact.id for row in new_contacts]
         matches = self.suggested_matches(contact_ids=new_ids)
         return ImportReport(
-            records_label, new_records, new_contacts, matched_contacts, matches, failed
+            target.label, new_records, new_contacts, matched_contacts, matches, failed
         )
 
 

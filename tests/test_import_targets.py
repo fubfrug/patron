@@ -94,7 +94,6 @@ def test_rows_go_through_the_plugin_target_and_its_refusals_are_failed_rows(
 def test_a_contacts_import_lists_no_other_records(admin_crm: Crm) -> None:
     report = admin_crm.dry_run_import("contacts", "Name\nMaria Ortega\n", ["name"])
 
-    assert report.records_label == ""
     assert report.new_records == []
 
 

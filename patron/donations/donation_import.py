@@ -45,9 +45,8 @@ def _fields(crm: Crm) -> dict[str, str]:
 
 def _import_donation(crm: Crm, values: Mapping[str, str]) -> ImportedRecord:
     """Find or create the Donor, then record the row's Donation for them."""
-    donation_values = {name: values.get(name, "") for name in DONATION_FIELDS}
-    date_accepted = _date(donation_values[DATE_ACCEPTED])
-    amount = _amount(donation_values[AMOUNT])
+    date_accepted = _date(values.get(DATE_ACCEPTED, ""))
+    amount = _amount(values.get(AMOUNT, ""))
     contact_values = {name: value for name, value in values.items() if name not in DONATION_FIELDS}
     donor = CONTACTS_TARGET.import_row(crm, contact_values).match
     donation = crm.perform(
@@ -55,13 +54,12 @@ def _import_donation(crm: Crm, values: Mapping[str, str]) -> ImportedRecord:
             donor_id=donor.contact.id,
             date_accepted=date_accepted,
             amount=amount,
-            payment_method=donation_values[PAYMENT_METHOD].strip().lower(),
-            check_number=donation_values[CHECK_NUMBER],
+            payment_method=values.get(PAYMENT_METHOD, "").strip().lower(),
+            check_number=values.get(CHECK_NUMBER, ""),
         )
     )
     accepted = date_format(donation.date_accepted, "M j, Y")
-    method = donation.payment_method_label.lower()
-    return ImportedRecord(donor, f"{donation.amount_shown} by {method} on {accepted}")
+    return ImportedRecord(donor, f"{donation.amount_and_method} on {accepted}")
 
 
 def _amount(text: str) -> Decimal:

@@ -77,11 +77,18 @@ def offered_targets() -> list[ImportTarget]:
     return [target for plugin, target in _import_targets.values() if plugin in prefixes]
 
 
+def import_permissions(target: ImportTarget) -> tuple[str, ...]:
+    """Return the Permissions an import of the target needs. Every row can create a Contact."""
+    return (CONTACT_IMPORT, target.permission)
+
+
 def permitted_targets(held: Collection[str]) -> list[ImportTarget]:
-    """Return the offered targets whose Permission is in `held`, if `held` allows importing."""
-    if CONTACT_IMPORT not in held:
-        return []
-    return [target for target in offered_targets() if target.permission in held]
+    """Return the offered targets whose import Permissions are all in `held`."""
+    return [
+        target
+        for target in offered_targets()
+        if all(permission in held for permission in import_permissions(target))
+    ]
 
 
 def offered_target(name: str) -> ImportTarget:

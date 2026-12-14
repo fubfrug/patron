@@ -193,5 +193,5 @@ def test_the_dry_run_page_shows_the_donations_it_would_create(
 
     assert '<option value="donations:amount" selected>Amount</option>' in mapping_page
     assert "New Donations (2)" in page
-    assert "Line 3: James Lee gives $1,200.50 by cash on Jan 15, 2026" in page
+    assert "Line 3: $1,200.50 by cash on Jan 15, 2026</span> <span>James Lee</span>" in page
     assert importer.search_contacts("James Lee") == []
