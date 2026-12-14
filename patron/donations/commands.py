@@ -9,6 +9,11 @@ from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 
+from patron.donations.corporate_or_labor_donors import (
+    is_corporate_or_labor_donor,
+    may_be_marked,
+    set_corporate_or_labor_mark,
+)
 from patron.donations.models import Donation
 from patron.donations.money import dollars
 from patron.plugin_contract import Command, Crm
@@ -47,6 +52,11 @@ class DonationRecord:
     def amount_shown(self) -> str:
         """The amount as people read it, such as "$250.00"."""
         return dollars(self.amount)
+
+    @property
+    def amount_and_method(self) -> str:
+        """The amount and how it was paid, as people read them, such as "$250.00 by check"."""
+        return f"{self.amount_shown} by {self.payment_method_label.lower()}"
 
     @property
     def payment_method_label(self) -> str:
@@ -168,6 +178,40 @@ class ContactDonations(Command[list[DonationRecord]]):
             DonationRecord.from_donation(donation)
             for donation in donations.order_by("-date_accepted", "-id")
         ]
+
+
+@dataclass(frozen=True)
+class MarkCorporateOrLaborDonor(Command[None]):
+    """Mark the Contact as a Corporate or labor Donor, or with `marked=False`, unmark it."""
+
+    permission: ClassVar[str] = DONATION_WRITE
+    writes: ClassVar[bool] = True
+
+    contact_id: int
+    marked: bool
+
+    def validate(self, crm: Crm) -> None:
+        contact = crm.get_contact(self.contact_id)
+        if self.marked and not may_be_marked(contact.fields):
+            raise ValidationError("Only an organization can be a Corporate or labor Donor.")
+
+    def handle(self, crm: Crm) -> None:
+        contact = crm.get_contact(self.contact_id)
+        set_corporate_or_labor_mark(contact.id, marked=self.marked)
+
+
+@dataclass(frozen=True)
+class IsCorporateOrLaborDonor(Command[bool]):
+    """Say whether staff marked the Contact as a Corporate or labor Donor."""
+
+    permission: ClassVar[str] = DONATION_READ
+    writes: ClassVar[bool] = False
+
+    contact_id: int
+
+    def handle(self, crm: Crm) -> bool:
+        contact = crm.get_contact(self.contact_id)
+        return is_corporate_or_labor_donor(contact.id)
 
 
 def _checked_donation(

@@ -10,11 +10,20 @@ from patron.donations.deposit_batch_pages import (
     deposit_batches_page,
     remove_from_deposit_batch_page,
 )
-from patron.donations.pages import joint_check_page, record_donation_page
+from patron.donations.pages import (
+    joint_check_page,
+    mark_corporate_or_labor_donor_page,
+    record_donation_page,
+)
 
 urlpatterns = [
     path("contacts/<int:contact_id>/new/", record_donation_page, name="record_donation"),
     path("contacts/<int:contact_id>/joint-check/", joint_check_page, name="joint_check"),
+    path(
+        "contacts/<int:contact_id>/corporate-or-labor/",
+        mark_corporate_or_labor_donor_page,
+        name="mark_corporate_or_labor_donor",
+    ),
     path("deposit-batches/", deposit_batches_page, name="deposit_batches"),
     path("deposit-batches/<int:batch_id>/", deposit_batch_page, name="deposit_batch"),
     path(

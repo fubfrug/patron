@@ -13,14 +13,20 @@ class DonationsConfig(AppConfig):
 
     # The audit triggers record every write to these models (ADR 0007). A reader sees their
     # rows in a Contact's history only with the Permission beside each one.
-    audited_models = {
-        "Donation": "donations:donation.read",
-        "DepositBatch": "donations:donation.read",
-    }
+    audited_models = dict.fromkeys(
+        ("Donation", "CorporateOrLaborDonor", "DepositBatch"), "donations:donation.read"
+    )
 
     def ready(self) -> None:
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.
-        from patron.donations.commands import ContactDonations, RecordDonation, RecordJointCheck
+        from patron.donations.commands import (
+            ContactDonations,
+            IsCorporateOrLaborDonor,
+            MarkCorporateOrLaborDonor,
+            RecordDonation,
+            RecordJointCheck,
+        )
+        from patron.donations.contact_handlers import keep_donations, move_donations
         from patron.donations.deposit_batch_commands import (
             AddToDepositBatch,
             CreateDepositBatch,
@@ -30,20 +36,28 @@ class DonationsConfig(AppConfig):
             RemoveFromDepositBatch,
             UnbatchedDonations,
         )
+        from patron.donations.donation_import import DONATIONS_TARGET
         from patron.donations.giving_figures import GIVING_FIGURES
         from patron.donations.pages import DONATIONS_PANEL
         from patron.plugin_contract import (
             MenuPage,
             register_command,
+            register_erase_handler,
+            register_import_target,
             register_key_figure,
             register_menu_page,
+            register_merge_handler,
             register_panel,
         )
 
+        register_merge_handler("donations", move_donations)
+        register_erase_handler("donations", keep_donations)
         for command in (
             RecordDonation,
             RecordJointCheck,
             ContactDonations,
+            MarkCorporateOrLaborDonor,
+            IsCorporateOrLaborDonor,
             CreateDepositBatch,
             AddToDepositBatch,
             RemoveFromDepositBatch,
@@ -54,6 +68,7 @@ class DonationsConfig(AppConfig):
         ):
             register_command("donations", command)
         register_panel("donations", DONATIONS_PANEL)
+        register_import_target("donations", DONATIONS_TARGET)
         register_menu_page(
             "donations",
             MenuPage(

@@ -78,6 +78,7 @@ NOT_PAGES = {
     "enable_plugin": "takes a POST",
     "remove_plugin": "takes a POST",
     "export_plugin": "downloads a file",
+    "donations:mark_corporate_or_labor_donor": "takes a POST",
     "donations:add_to_deposit_batch": "takes a POST; test_deposit_batch_pages renders its errors",
     "donations:remove_from_deposit_batch": "takes a POST",
 }

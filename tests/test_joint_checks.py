@@ -14,7 +14,6 @@ from django.core.exceptions import ValidationError
 
 from patron.core.crm import Crm
 from patron.core.permissions import PermissionDeniedError
-from patron.core.plugin_handlers import register_merge_handler
 from patron.donations.commands import ContactDonations, RecordJointCheck
 
 ACCEPTED = date(2026, 3, 2)
@@ -84,10 +83,8 @@ def test_a_split_between_a_donor_and_themself_is_refused(clerk_crm: Crm, jane: i
 
 
 def test_a_split_between_a_contact_and_its_merged_duplicate_is_refused(
-    admin_crm: Crm, clerk_crm: Crm, jane: int, no_plugin_handlers: None
+    admin_crm: Crm, clerk_crm: Crm, jane: int
 ) -> None:
-    # The duplicate has no Donations to move, so a merge handler that does nothing is enough.
-    register_merge_handler("donations", lambda kept_id, absorbed_id: None)
     duplicate = clerk_crm.create_contact({"kind": "person", "name": "Jane Smith"}).id
     admin_crm.merge_contacts(jane, duplicate)
 

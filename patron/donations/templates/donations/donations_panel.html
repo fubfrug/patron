@@ -1,4 +1,5 @@
-{% comment %}The Donations panel in the inspector: the newest Donations, and a link to record one.{% endcomment %}
+{% comment %}The Donations panel in the inspector: the Corporate or labor mark, the newest Donations, and a link to record one.{% endcomment %}
+{% if panel.is_corporate_or_labor %}<p><strong>Corporate or labor Donor</strong></p>{% endif %}
 {% if panel.donations %}
   <ul class="rows">
     {% for donation in panel.donations %}
@@ -10,3 +11,13 @@
   <p class="empty-area">No Donations yet.</p>
 {% endif %}
 {% if panel.record_url %}<p class="area-link"><a href="{{ panel.record_url }}">Record a Donation</a></p>{% endif %}
+{% if panel.mark_url %}
+  <form method="post" action="{{ panel.mark_url }}" class="inline">
+    {% csrf_token %}
+    {% if panel.is_corporate_or_labor %}
+      <button type="submit" name="marked" value="false">Unmark as Corporate or labor Donor</button>
+    {% else %}
+      <button type="submit" name="marked" value="true">Mark as Corporate or labor Donor</button>
+    {% endif %}
+  </form>
+{% endif %}
