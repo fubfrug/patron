@@ -1,0 +1,23 @@
+{% comment %}The Donations panel in the inspector: the Corporate or labor mark, the newest Donations, and a link to record one.{% endcomment %}
+{% if panel.is_corporate_or_labor %}<p><strong>Corporate or labor Donor</strong></p>{% endif %}
+{% if panel.donations %}
+  <ul class="rows">
+    {% for donation in panel.donations %}
+      <li><span><a href="{% url 'donations:donation' donation.id %}">{{ donation.date_accepted|date:"M j, Y" }}</a></span><span>{{ donation.amount_shown }} · {% if donation.is_refund %}{{ donation.kind_label }}{% else %}{{ donation.payment_shown }}{% endif %}{% if donation.voided %} · <strong>Voided</strong>{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% if panel.count > panel.donations|length %}<p class="area-link"><a href="{{ panel.all_url }}">All {{ panel.count }} Donations</a></p>{% endif %}
+{% else %}
+  <p class="empty-area">No Donations yet.</p>
+{% endif %}
+{% if panel.record_url %}<p class="area-link"><a href="{{ panel.record_url }}">Record a Donation</a></p>{% endif %}
+{% if panel.mark_url %}
+  <form method="post" action="{{ panel.mark_url }}" class="inline">
+    {% csrf_token %}
+    {% if panel.is_corporate_or_labor %}
+      <button type="submit" name="marked" value="false">Unmark as Corporate or labor Donor</button>
+    {% else %}
+      <button type="submit" name="marked" value="true">Mark as Corporate or labor Donor</button>
+    {% endif %}
+  </form>
+{% endif %}

@@ -156,7 +156,8 @@ WIDGET_COUNT = KeyFigure("widgets:count", "Widgets", "widgets:widget.read", _wid
 @pytest.fixture
 def widget_figure(monkeypatch: pytest.MonkeyPatch, widgets_installed: None) -> None:
     """Register the widgets plugin's Key figure for this test only."""
-    monkeypatch.setattr(key_figures, "_key_figures", dict(key_figures._key_figures))
+    registry = key_figures._key_figures
+    monkeypatch.setattr(registry, "_items", dict(registry._items))
     register_key_figure("widgets", WIDGET_COUNT)
 
 

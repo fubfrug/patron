@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Deposit batches · Patron{% endblock %}
+{% block content %}
+  <h1>Deposit batches</h1>
+  <p>A Deposit batch groups the hand-entered Donations that went to the bank together. Compare each total with the bank deposit.</p>
+  {% if form %}
+    <h2 id="new-batch-heading">Start a Deposit batch</h2>
+    <form method="post" aria-labelledby="new-batch-heading">
+      {% csrf_token %}
+      {{ form.as_div }}
+      <p><button type="submit">Start batch</button></p>
+    </form>
+  {% endif %}
+  <h2 id="batches-heading">Batches</h2>
+  {% if batches %}
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="batches-heading">
+      <table>
+        <thead>
+          <tr><th scope="col">Deposit date</th><th scope="col" class="number">Donations</th><th scope="col" class="number">Total</th></tr>
+        </thead>
+        <tbody>
+          {% for batch in batches %}
+            <tr>
+              <th scope="row"><a href="{% url 'donations:deposit_batch' batch.id %}">{{ batch.deposit_date|date:"M j, Y" }}</a></th>
+              <td class="number">{{ batch.donation_count }}</td>
+              <td class="number">{{ batch.total_shown }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty-area">No Deposit batches yet.</p>
+  {% endif %}
+{% endblock %}

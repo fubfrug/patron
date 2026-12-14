@@ -18,7 +18,7 @@ Issues live in GitHub Issues on `fubfrug/patron` and are managed with the `gh` C
 
 ### Phase workflow
 
-Building a ticket, orchestrating a phase, or hardening one follows [docs/agents/phase-workflow.md](./docs/agents/phase-workflow.md): one phase branch at a time, ticket branches off it, and a Codex review loop before every merge. Agents never merge into `main`.
+Building a ticket, orchestrating a phase, or hardening one follows the `phased-build` skill (`~/.claude/skills/phased-build/`), with Patron's phases, checks, and stack in [docs/agents/phases.md](./docs/agents/phases.md). Agents never merge into `main`.
 
 ### Triage labels
 

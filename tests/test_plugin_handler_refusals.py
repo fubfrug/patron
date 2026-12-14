@@ -18,6 +18,7 @@ from patron.core.models import AuditEntry
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
 from patron.core.plugin_manifest import parse_manifest
+from patron.core.plugin_registry import find_plugin
 
 pytestmark = pytest.mark.usefixtures("no_plugin_handlers")
 
@@ -40,9 +41,9 @@ def add_gizmos_requiring_widgets(settings: Settings, admin_crm: Crm) -> None:
 
 def upgrade_widgets_to_require_gizmos(settings: Settings) -> None:
     """Make the installed widgets plugin's new release require gizmos, which requires it."""
-    widgets, gizmos = settings.PATRON_PLUGINS
+    *shipped, widgets, gizmos = settings.PATRON_PLUGINS
     upgraded = replace(widgets, manifest=replace(widgets.manifest, requires=("gizmos",)))
-    settings.PATRON_PLUGINS = (upgraded, gizmos)
+    settings.PATRON_PLUGINS = (*shipped, upgraded, gizmos)
 
 
 def test_an_erasure_refuses_when_an_installed_plugins_package_is_gone(
@@ -67,7 +68,7 @@ def test_an_erasure_refuses_when_the_core_now_refuses_an_installed_plugin(
 ) -> None:
     register_widgets_handlers()
     contact = admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
-    [widgets] = settings.PATRON_PLUGINS
+    widgets = find_plugin("widgets")
     settings.PATRON_PLUGINS = (replace(widgets, refusal="It needs Plugin contract 2."),)
 
     with pytest.raises(EraseFailedError, match="widgets"):

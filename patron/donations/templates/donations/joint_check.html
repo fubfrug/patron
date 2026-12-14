@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Record a joint check from {{ donor.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>Record a joint check from {{ donor.heading }}</h1>
+  <p>A joint check comes from two people, such as "Jane &amp; Bob Smith". Split it between two Donors, or record it all under {{ donor.heading }}, the way the gift was meant.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div>{{ form.date_accepted.as_field_group }}</div>
+    <div>{{ form.check_number.as_field_group }}</div>
+    <div>{{ form.amount.as_field_group }}</div>
+    <div>{{ form.handling.as_field_group }}</div>
+    <fieldset>
+      <legend>If you split it</legend>
+      {% if not has_related %}
+        <p class="helptext">To split a joint check, first add a Relationship from {{ donor.heading }} to the other Donor.</p>
+      {% endif %}
+      <div>{{ form.second_donor.as_field_group }}</div>
+      <div>{{ form.first_amount.as_field_group }}</div>
+      <div>{{ form.second_amount.as_field_group }}</div>
+    </fieldset>
+    <p><button type="submit">Record joint check</button></p>
+  </form>
+  <p><a href="{% url 'contact' donor.id %}">Back to {{ donor.heading }}</a></p>
+{% endblock %}

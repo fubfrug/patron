@@ -18,6 +18,7 @@ from pytest_django.fixtures import Settings
 from patron.core.crm import Crm, NotFoundError, PermissionDeniedError
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
+from patron.core.plugin_registry import find_plugin
 from tests.widgets_plugin.models import Widget, WidgetLabel, WidgetShelf
 from tests.widgets_plugin.widgets import add_widget, widget_names
 
@@ -43,7 +44,7 @@ def add_plugin(settings: Settings, plugin: DiscoveredPlugin) -> None:
 
 
 def test_the_plugins_list_shows_a_discovered_plugin_as_not_installed(admin_crm: Crm) -> None:
-    [widgets] = admin_crm.list_plugins()
+    [widgets] = [status for status in admin_crm.list_plugins() if status.name == "widgets"]
 
     assert widgets.name == "widgets"
     assert widgets.state == "not installed"
@@ -300,7 +301,7 @@ def upgrade_widgets(
     settings: Settings, reader_permissions: list[str], extra_role: str = ""
 ) -> None:
     """Replace the widgets plugin with a newer release whose manifest changes its presets."""
-    [widgets] = settings.PATRON_PLUGINS
+    widgets = find_plugin("widgets")
     preset_roles = {**widgets.manifest.preset_roles, "Widget reader": tuple(reader_permissions)}
     if extra_role:
         preset_roles[extra_role] = ("widgets:widget.read",)

@@ -8,6 +8,15 @@
     <p>Nothing has been imported yet. This is what the import would do.</p>
   {% endif %}
 
+  {% if report.new_records %}
+    <h2>New {{ report.records_label }} ({{ report.new_records|length }})</h2>
+    <ul class="rows">
+      {% for row in report.new_records %}
+        <li><span>Line {{ row.line }}: {{ row.summary }}</span> <span>{{ row.contact.heading }}</span></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
   <h2>New Contacts ({{ report.new_contacts|length }})</h2>
   <ul class="rows">
     {% for row in report.new_contacts %}
