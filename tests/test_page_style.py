@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import get_resolver
 from pytest_django.fixtures import Settings
@@ -44,6 +45,7 @@ SIGNED_IN_PAGES = {
     "plugins": "/plugins/",
     "plugin": "/plugins/widgets/",
     "invitations": "/access/invitations/",
+    "record_donation": "/donations/contacts/{contact}/new/",
 }
 # The status of each is 200, except a wrong invitation link, which answers 404 with a page.
 SIGNED_OUT_PAGES = {
@@ -97,6 +99,13 @@ def maria(admin_crm: Crm) -> ContactRecord:
     return admin_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
 
 
+@pytest.fixture
+def admin_records_donations(admin_crm: Crm, admin_user: User, donations_installed: None) -> None:
+    """Let the Admin open the Donations pages too, so the smoke test reaches every page."""
+    [clerk] = [role for role in admin_crm.list_roles() if role.name == "Donations clerk"]
+    admin_crm.create_group("Donations clerks", role_ids=[clerk.id], member_ids=[admin_user.id])
+
+
 def test_the_smoke_test_covers_every_url_name() -> None:
     names = {name for name in get_resolver().reverse_dict if isinstance(name, str)}
 
@@ -115,7 +124,11 @@ def test_every_page_template_extends_the_base() -> None:
 
 @pytest.mark.parametrize("name", sorted(SIGNED_IN_PAGES))
 def test_each_signed_in_page_links_the_stylesheet(
-    name: str, admin_client: Client, admin_crm: Crm, maria: ContactRecord
+    name: str,
+    admin_client: Client,
+    admin_crm: Crm,
+    maria: ContactRecord,
+    admin_records_donations: None,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]
@@ -166,7 +179,11 @@ def test_the_403_page_shares_the_look(staff_client: Client) -> None:
 
 @pytest.mark.parametrize("name", sorted(SIGNED_IN_PAGES))
 def test_each_signed_in_page_renders_with_the_menu(
-    name: str, admin_client: Client, admin_crm: Crm, maria: ContactRecord
+    name: str,
+    admin_client: Client,
+    admin_crm: Crm,
+    maria: ContactRecord,
+    admin_records_donations: None,
 ) -> None:
     [role] = admin_crm.list_roles()[:1]
     [group] = admin_crm.list_groups()[:1]

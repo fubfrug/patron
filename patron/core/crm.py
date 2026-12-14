@@ -19,6 +19,7 @@ from django.db.models.functions import Lower
 from patron.core import contact_erasure, contact_matching, contact_merge, plugin_lifecycle
 from patron.core.access_administration import AccessAdministration
 from patron.core.audit_actor import audited_transaction, user_actor
+from patron.core.commands import CommandOperations
 from patron.core.contact_fields import contact_field_names, set_field_values
 from patron.core.contact_matching import MatchOutcome, MatchResult, SuggestedMatchRecord
 from patron.core.contact_record import (
@@ -77,12 +78,17 @@ class RelatedContact:
     contact: ContactRecord
 
 
-class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
+class Crm(ContactSetupOperations, ImportOperations, AccessAdministration, CommandOperations):
     """Core operations, each performed as one actor."""
 
     def __init__(self, actor: User) -> None:
         self._actor = actor
         self._audit_actor = user_actor(actor)
+
+    @property
+    def actor(self) -> User:
+        """The user or Service account this `Crm` acts as."""
+        return self._actor
 
     def permissions(self) -> frozenset[str]:
         """Return every Permission the actor holds through the Roles of their Groups.
@@ -277,7 +283,9 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration):
         contact_ids = [contact_id, *contact_merge.absorbed_contact_ids(contact_id)]
         history = AuditEntry.objects.filter(contact_id__in=contact_ids).order_by("sequence")
         entries = list(history)
-        return visible_history(entries, can_read_sensitive=self.can_read_sensitive())
+        return visible_history(
+            entries, can_read_sensitive=self.can_read_sensitive(), permissions=self.permissions()
+        )
 
     def contact_since(self, contact_id: int) -> datetime | None:
         """Return when the Contact was created, or when the earliest Contact it absorbed was."""

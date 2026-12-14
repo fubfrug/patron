@@ -6,7 +6,7 @@ They are left out, not blanked, so nothing hints at what is hidden.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -23,6 +23,8 @@ from patron.core.models import (
     SensitiveField,
     Tag,
 )
+from patron.core.permissions import CONTACT_READ
+from patron.core.plugin_audit import audited_plugin_tables
 
 # Tables whose audit rows hold no Sensitive data, so every reader of the Contact sees them whole.
 # A tag's name, a Relationship's kind and Contact ids, and a merge's two Contact ids are
@@ -106,27 +108,47 @@ def _visible_fields(
     return {name: field_value(contact, name) for name in field_names if name not in hidden}
 
 
-def visible_history(entries: list[AuditEntry], *, can_read_sensitive: bool) -> list[AuditEntry]:
-    """Return a Contact's audit entries with Sensitive data left out.
+def visible_history(
+    entries: list[AuditEntry], *, can_read_sensitive: bool, permissions: Collection[str]
+) -> list[AuditEntry]:
+    """Return a Contact's audit entries with what the reader may not see left out.
 
-    An entry for a Sensitive note is left out. A Contact entry loses its Sensitive fields,
-    and an update that changed only Sensitive fields is left out, so no empty entry hints at
-    it. An erasure entry loses the names of Sensitive fields and its count of Sensitive
-    notes, so it never says whether the Contact had any. An entry from a table in
-    `STANDARD_TABLES` stays whole. An entry from any other table is left out, until that
-    table says how to hide its Sensitive data: an unknown table fails closed instead of
-    leaking.
+    An entry from a plugin's audited table shows only to a reader who holds the Permission
+    the plugin names for that table. It then stays whole: Sensitive is a mark on Contact fields
+    and notes, so a plugin's own records hold no Sensitive data.
+
+    For a reader without Sensitive access, an entry for a Sensitive note is left out. A Contact
+    entry loses its Sensitive fields, and an update that changed only Sensitive fields is left
+    out, so no empty entry hints at it. An erasure entry loses the names of Sensitive fields
+    and its count of Sensitive notes, so it never says whether the Contact had any. An entry
+    from a table in `STANDARD_TABLES` stays whole. An entry from any other table is left out,
+    until that table says how to hide its Sensitive data: an unknown table fails closed
+    instead of leaking.
     """
+    plugin_tables = audited_plugin_tables()
+    entries = [
+        entry
+        for entry in entries
+        if plugin_tables.get(entry.table_name, CONTACT_READ) in permissions
+    ]
     if can_read_sensitive:
         return entries
     hidden_fields = hidden_field_names(can_read_sensitive=False)
     sensitive_notes = _sensitive_note_ids(entries)
-    return [entry for entry in entries if _shown(entry, hidden_fields, sensitive_notes)]
+    standard_tables = STANDARD_TABLES | plugin_tables.keys()
+    return [
+        entry for entry in entries if _shown(entry, hidden_fields, sensitive_notes, standard_tables)
+    ]
 
 
-def _shown(entry: AuditEntry, hidden_fields: frozenset[str], sensitive_notes: set[int]) -> bool:
+def _shown(
+    entry: AuditEntry,
+    hidden_fields: frozenset[str],
+    sensitive_notes: set[int],
+    standard_tables: Collection[str],
+) -> bool:
     """Say whether a reader without Sensitive access sees the entry. Drop its hidden fields."""
-    if entry.table_name in STANDARD_TABLES:
+    if entry.table_name in standard_tables:
         return True
     if entry.table_name == Note._meta.db_table:
         return entry.row_id not in sensitive_notes

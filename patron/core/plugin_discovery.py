@@ -38,6 +38,10 @@ PLUGIN_CONTRACT_VERSION = 1
 # Plugins whose package sits inside this one ship with Patron itself.
 FIRST_PARTY_PACKAGE = "patron"
 
+# The plugins Patron ships. Patron is not an installed Python package, so it has no entry
+# points of its own: discovery checks these as if it did.
+SHIPPED_PLUGINS = (EntryPoint(name="donations", value="patron.donations", group=ENTRY_POINT_GROUP),)
+
 
 @dataclass(frozen=True)
 class DiscoveredPlugin:
@@ -77,12 +81,13 @@ def discover_plugins(
     """Check every plugin entry point, in order, and log each refusal.
 
     Args:
-        plugin_entry_points: the entry points to check. By default, every installed one in
-            the `patron.plugins` group. Each one's value names the plugin's package.
+        plugin_entry_points: the entry points to check. By default, the plugins Patron ships,
+            then every installed one in the `patron.plugins` group. Each one's value names the
+            plugin's package.
         contract_version: the Plugin contract version of the running core.
     """
     if plugin_entry_points is None:
-        plugin_entry_points = entry_points(group=ENTRY_POINT_GROUP)
+        plugin_entry_points = [*SHIPPED_PLUGINS, *entry_points(group=ENTRY_POINT_GROUP)]
     plugins: list[DiscoveredPlugin] = []
     taken: set[str] = set()
     for entry_point in plugin_entry_points:

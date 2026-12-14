@@ -1,9 +1,13 @@
-"""URL routes for Patron."""
+"""URL routes for Patron, then each loaded Feature plugin's own routes under its name."""
 
 from __future__ import annotations
 
+from importlib.util import find_spec
+
+from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.views import LogoutView
-from django.urls import path
+from django.urls import URLPattern, URLResolver, include, path
 
 from patron.core.access_pages import (
     clone_role_page,
@@ -120,3 +124,20 @@ urlpatterns = [
     path("plugins/<str:name>/remove/", remove_plugin_page, name="remove_plugin"),
     path("access/invitations/", invitations_page, name="invitations"),
 ]
+
+
+def _plugin_routes() -> list[URLResolver]:
+    """Mount the `urls` module of each loaded Feature plugin that has one at `<name>/`.
+
+    The prefix keeps a plugin's routes from taking a core route or another plugin's.
+    """
+    return [
+        path(f"{plugin.name}/", include(f"{plugin.module}.urls"))
+        for plugin in settings.PATRON_PLUGINS
+        if plugin.is_feature
+        and apps.is_installed(plugin.module)
+        and find_spec(f"{plugin.module}.urls") is not None
+    ]
+
+
+urlpatterns: list[URLPattern | URLResolver] = [*urlpatterns, *_plugin_routes()]

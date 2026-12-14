@@ -1,9 +1,9 @@
 """The Contact page layout: the items an Admin may place, and a Contact arranged by layout.
 
 An item is a field, a panel, or a Key figure. The catalog of offered items is the one place
-that knows where items come from: core fields, custom fields, core panels, and the Key
-figures of the core and of enabled plugins. Plugin fields and panels join the catalog with
-the Plugin contract, and like every item they appear only where an Admin places them.
+that knows where items come from: core fields, custom fields, core panels, the panels of
+enabled plugins, and the Key figures of the core and of enabled plugins. Like every item,
+they appear only where an Admin places them.
 
 Fields and panels go in the layout's sections. Key figures and fields go in the Key figures
 row above the tabs.
@@ -11,7 +11,7 @@ row above the tabs.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -27,6 +27,7 @@ from patron.core.key_figures import (
     placeable_key_figure_names,
 )
 from patron.core.models import Contact, LayoutSection
+from patron.core.plugin_panels import Panel, offered_panels, placeable_panel_names
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -42,8 +43,9 @@ LINKED_FIELDS = {"email": "mailto:", "phone": "tel:"}
 class OfferedItem:
     """A field, panel, or Key figure an Admin may place.
 
-    A panel names the template that draws it. A field with a link scheme shows its value as
-    a link, such as `tel:` for a phone. A Key figure carries what reads its value.
+    A panel names the template that draws it, and a plugin's panel carries what reads its
+    values. A field with a link scheme shows its value as a link, such as `tel:` for a phone.
+    A Key figure carries what reads its value.
     """
 
     name: str
@@ -51,6 +53,7 @@ class OfferedItem:
     panel_template: str = ""
     link_scheme: str = ""
     key_figure: KeyFigure | None = None
+    plugin_panel: Panel | None = None
 
     @property
     def is_panel(self) -> bool:
@@ -83,7 +86,11 @@ def offered_items() -> dict[str, OfferedItem]:
         OfferedItem(figure.name, figure.label, key_figure=figure)
         for figure in offered_key_figures()
     ]
-    items = [*core_fields, *custom_fields, *CORE_PANELS, *key_figures]
+    plugin_panels = [
+        OfferedItem(panel.name, panel.label, panel.template, plugin_panel=panel)
+        for panel in offered_panels()
+    ]
+    items = [*core_fields, *custom_fields, *CORE_PANELS, *plugin_panels, *key_figures]
     return {item.name: item for item in items}
 
 
@@ -104,7 +111,8 @@ def layout_sections(kind: str, sections: Sequence[SectionSpec]) -> list[LayoutSe
     figures = sorted(set(placed) & placeable_key_figure_names())
     if figures:
         raise ValidationError(f"Place Key figures in the Key figures row: {', '.join(figures)}.")
-    _refuse_unknown(placed, offered_items())
+    # A disabled plugin's panel may stay in its section, so it comes back in place.
+    _refuse_unknown(placed, {*offered_items(), *placeable_panel_names()})
     _refuse_placed_twice(placed)
     rows = [
         LayoutSection(contact_kind=kind, position=position, title=title, item_names=list(names))
@@ -169,6 +177,8 @@ class ShownItem:
     link: str = ""
     panel_template: str = ""
     note: str = ""
+    # What a plugin's panel template draws, as its `panel` variable.
+    panel_values: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -177,21 +187,42 @@ class ShownSection:
     items: tuple[ShownItem, ...]
 
 
-def arrange(record: ContactRecord, layout: Sequence[SectionSpec]) -> tuple[ShownSection, ...]:
+def arrange(
+    crm: Crm, record: ContactRecord, layout: Sequence[SectionSpec]
+) -> tuple[ShownSection, ...]:
     """Arrange a Contact's visible fields and panels in the layout's order.
 
     A field the reader may not see is not in the record, so it is left out, as is a field
-    with no value. A section left with nothing to show is left out too, so no empty heading
-    hints at what is hidden. An item nothing offers any more is skipped.
+    with no value. A plugin's panel shows only to a reader who holds its Permission. A
+    section left with nothing to show is left out too, so no empty heading hints at what is
+    hidden. An item nothing offers any more, such as a disabled plugin's panel, is skipped.
     """
     offered = offered_items()
+    permissions = crm.permissions()
     shown = []
     for title, item_names in layout:
-        items = [_shown_item(record, offered[name]) for name in item_names if name in offered]
+        items = [
+            _shown_section_item(crm, record, offered[name], permissions)
+            for name in item_names
+            if name in offered
+        ]
         visible = tuple(item for item in items if item is not None)
         if visible:
             shown.append(ShownSection(title, visible))
     return tuple(shown)
+
+
+def _shown_section_item(
+    crm: Crm, record: ContactRecord, item: OfferedItem, permissions: frozenset[str]
+) -> ShownItem | None:
+    panel = item.plugin_panel
+    if panel is None:
+        return _shown_item(record, item)
+    if panel.permission not in permissions:
+        return None
+    return ShownItem(
+        item.label, panel_template=panel.template, panel_values=panel.read(crm, record)
+    )
 
 
 def _shown_item(record: ContactRecord, item: OfferedItem) -> ShownItem | None:

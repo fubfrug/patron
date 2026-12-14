@@ -34,7 +34,7 @@
             <h2>{{ section.title }}</h2>
             {% for item in section.items %}
               {% if item.panel_template %}
-                {% include item.panel_template %}
+                {% include item.panel_template with panel=item.panel_values %}
               {% else %}
                 <dl>
                   <dt>{{ item.label }}</dt>

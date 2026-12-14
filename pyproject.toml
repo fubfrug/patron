@@ -47,8 +47,8 @@ max-complexity = 7
 DJANGO_SETTINGS_MODULE = "tests.settings"
 testpaths = ["tests"]
 
-# The plugin boundary contracts of ADR 0003 arrive with the core's published interface.
-# Import Linter refuses to run with no contracts, so this one holds the place until then.
+# The plugin boundary of ADR 0003. A plugin shipped here imports the core only through
+# `patron.plugin_contract`, its published interface, and the core never imports a plugin.
 [tool.importlinter]
 root_packages = ["patron", "tests"]
 
@@ -57,3 +57,17 @@ name = "Application code does not import test code"
 type = "forbidden"
 source_modules = ["patron"]
 forbidden_modules = ["tests"]
+
+[[tool.importlinter.contracts]]
+name = "Donations imports the core only through the Plugin contract"
+type = "forbidden"
+source_modules = ["patron.donations"]
+forbidden_modules = ["patron.core"]
+# `patron.plugin_contract` imports the core itself. Only a direct import is a break.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The core does not import a plugin"
+type = "forbidden"
+source_modules = ["patron.core"]
+forbidden_modules = ["patron.donations", "patron.plugin_contract"]

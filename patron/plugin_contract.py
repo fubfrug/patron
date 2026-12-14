@@ -1,0 +1,43 @@
+"""The Plugin contract: everything from the core that a Feature plugin may import.
+
+A plugin shipped in this repository imports the core only from here. `import-linter` holds
+the Donations plugin to that rule, so a change inside the core can't break a plugin without
+changing this module. See `docs/plugins.md` for each extension point.
+"""
+
+from __future__ import annotations
+
+from patron.core.commands import Command, register_command
+from patron.core.contact_matching import MatchResult
+from patron.core.contact_record import ContactRecord
+from patron.core.crm import Crm
+from patron.core.crm_form_errors import save_or_add_errors
+from patron.core.import_targets import ImportTarget, register_import_target
+from patron.core.key_figures import Figure, KeyFigure, register_key_figure
+from patron.core.permissions import PermissionDeniedError
+from patron.core.plugin_audit import attach_audit_trigger
+from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
+from patron.core.plugin_panels import Panel, register_panel
+from patron.core.record_lookup import ContactNotFoundError, NotFoundError
+
+__all__ = [
+    "Command",
+    "ContactNotFoundError",
+    "ContactRecord",
+    "Crm",
+    "Figure",
+    "ImportTarget",
+    "KeyFigure",
+    "MatchResult",
+    "NotFoundError",
+    "Panel",
+    "PermissionDeniedError",
+    "attach_audit_trigger",
+    "register_command",
+    "register_erase_handler",
+    "register_import_target",
+    "register_key_figure",
+    "register_merge_handler",
+    "register_panel",
+    "save_or_add_errors",
+]
