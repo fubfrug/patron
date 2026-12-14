@@ -283,9 +283,7 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration, Comman
         contact_ids = [contact_id, *contact_merge.absorbed_contact_ids(contact_id)]
         history = AuditEntry.objects.filter(contact_id__in=contact_ids).order_by("sequence")
         entries = list(history)
-        return visible_history(
-            entries, can_read_sensitive=self.can_read_sensitive(), permissions=self.permissions()
-        )
+        return visible_history(entries, self.permissions())
 
     def contact_since(self, contact_id: int) -> datetime | None:
         """Return when the Contact was created, or when the earliest Contact it absorbed was."""

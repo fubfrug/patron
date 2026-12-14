@@ -23,7 +23,7 @@ from patron.core.models import (
     SensitiveField,
     Tag,
 )
-from patron.core.permissions import CONTACT_READ
+from patron.core.permissions import CONTACT_READ_SENSITIVE
 from patron.core.plugin_audit import audited_plugin_tables
 
 # Tables whose audit rows hold no Sensitive data, so every reader of the Contact sees them whole.
@@ -108,9 +108,7 @@ def _visible_fields(
     return {name: field_value(contact, name) for name in field_names if name not in hidden}
 
 
-def visible_history(
-    entries: list[AuditEntry], *, can_read_sensitive: bool, permissions: Collection[str]
-) -> list[AuditEntry]:
+def visible_history(entries: list[AuditEntry], permissions: Collection[str]) -> list[AuditEntry]:
     """Return a Contact's audit entries with what the reader may not see left out.
 
     An entry from a plugin's audited table shows only to a reader who holds the Permission
@@ -126,12 +124,8 @@ def visible_history(
     instead of leaking.
     """
     plugin_tables = audited_plugin_tables()
-    entries = [
-        entry
-        for entry in entries
-        if plugin_tables.get(entry.table_name, CONTACT_READ) in permissions
-    ]
-    if can_read_sensitive:
+    entries = [entry for entry in entries if _may_read_table(entry, plugin_tables, permissions)]
+    if CONTACT_READ_SENSITIVE in permissions:
         return entries
     hidden_fields = hidden_field_names(can_read_sensitive=False)
     sensitive_notes = _sensitive_note_ids(entries)
@@ -139,6 +133,14 @@ def visible_history(
     return [
         entry for entry in entries if _shown(entry, hidden_fields, sensitive_notes, standard_tables)
     ]
+
+
+def _may_read_table(
+    entry: AuditEntry, plugin_tables: Mapping[str, str], permissions: Collection[str]
+) -> bool:
+    """Say whether the reader holds the Permission for the entry's table, if a plugin names one."""
+    permission = plugin_tables.get(entry.table_name)
+    return permission is None or permission in permissions
 
 
 def _shown(

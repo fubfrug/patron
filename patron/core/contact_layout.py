@@ -57,7 +57,7 @@ class OfferedItem:
 
     @property
     def is_panel(self) -> bool:
-        return bool(self.panel_template)
+        return bool(self.panel_template) or self.plugin_panel is not None
 
     @property
     def is_field(self) -> bool:
@@ -87,8 +87,7 @@ def offered_items() -> dict[str, OfferedItem]:
         for figure in offered_key_figures()
     ]
     plugin_panels = [
-        OfferedItem(panel.name, panel.label, panel.template, plugin_panel=panel)
-        for panel in offered_panels()
+        OfferedItem(panel.name, panel.label, plugin_panel=panel) for panel in offered_panels()
     ]
     items = [*core_fields, *custom_fields, *CORE_PANELS, *plugin_panels, *key_figures]
     return {item.name: item for item in items}
@@ -218,11 +217,22 @@ def _shown_section_item(
     panel = item.plugin_panel
     if panel is None:
         return _shown_item(record, item)
-    if panel.permission not in permissions:
+    values = _permitted_read(panel, crm, record, permissions)
+    if values is None:
         return None
-    return ShownItem(
-        item.label, panel_template=panel.template, panel_values=panel.read(crm, record)
-    )
+    return ShownItem(item.label, panel_template=panel.template, panel_values=values)
+
+
+def _permitted_read(
+    offering: Panel | KeyFigure,
+    crm: Crm,
+    record: ContactRecord,
+    permissions: frozenset[str],
+) -> object | None:
+    """Read a plugin offering for the Contact, or return None when the reader may not see it."""
+    if offering.permission not in permissions:
+        return None
+    return offering.read(crm, record)
 
 
 def _shown_item(record: ContactRecord, item: OfferedItem) -> ShownItem | None:
@@ -263,9 +273,7 @@ def _shown_figure(
     key_figure = item.key_figure
     if key_figure is None:
         return _shown_item(record, item)
-    if key_figure.permission not in permissions:
-        return None
-    figure = key_figure.read(crm, record)
+    figure = _permitted_read(key_figure, crm, record, permissions)
     if figure is None:
         return None
     return ShownItem(item.label, figure.value, note=figure.note)

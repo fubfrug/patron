@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from django.apps import AppConfig, apps
+from django.apps import apps
 from django.db import connection, migrations
 from django.db.models import Model
 
@@ -73,9 +73,5 @@ def missing_audit_triggers() -> list[str]:
 
 def _audited_models() -> Iterator[tuple[type[Model], str]]:
     for app_config in apps.get_app_configs():
-        for model_name, permission in _declared(app_config).items():
+        for model_name, permission in getattr(app_config, "audited_models", {}).items():
             yield app_config.get_model(model_name), permission
-
-
-def _declared(app_config: AppConfig) -> dict[str, str]:
-    return getattr(app_config, "audited_models", {})

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client
-from django.urls import get_resolver
+from django.urls import URLResolver, get_resolver
 from pytest_django.fixtures import Settings
 
 from patron.core.contact_record import ContactRecord
@@ -45,7 +45,7 @@ SIGNED_IN_PAGES = {
     "plugins": "/plugins/",
     "plugin": "/plugins/widgets/",
     "invitations": "/access/invitations/",
-    "record_donation": "/donations/contacts/{contact}/new/",
+    "donations:record_donation": "/donations/contacts/{contact}/new/",
 }
 # The status of each is 200, except a wrong invitation link, which answers 404 with a page.
 SIGNED_OUT_PAGES = {
@@ -106,8 +106,16 @@ def admin_records_donations(admin_crm: Crm, admin_user: User, donations_installe
     admin_crm.create_group("Donations clerks", role_ids=[clerk.id], member_ids=[admin_user.id])
 
 
+def _url_names(resolver: URLResolver, prefix: str = "") -> set[str]:
+    """Every URL name the resolver reverses, a plugin's with its namespace, as `donations:...`."""
+    names = {f"{prefix}{name}" for name in resolver.reverse_dict if isinstance(name, str)}
+    for namespace, (_, nested) in resolver.namespace_dict.items():
+        names |= _url_names(nested, f"{prefix}{namespace}:")
+    return names
+
+
 def test_the_smoke_test_covers_every_url_name() -> None:
-    names = {name for name in get_resolver().reverse_dict if isinstance(name, str)}
+    names = _url_names(get_resolver())
 
     assert names == {*SIGNED_IN_PAGES, *SIGNED_OUT_PAGES, *NOT_PAGES}
 

@@ -18,22 +18,22 @@ def _donations(crm: Crm, record: ContactRecord) -> list[DonationRecord]:
     return crm.perform(ContactDonations(record.id))
 
 
-def _lifetime_giving(crm: Crm, record: ContactRecord) -> Figure | None:
-    donations = _donations(crm, record)
+def _total(donations: list[DonationRecord]) -> Figure | None:
+    """Show the sum of the Donations, or nothing when there are none."""
     if not donations:
         return None
     return Figure(dollars(sum(donation.amount for donation in donations)))
 
 
+def _lifetime_giving(crm: Crm, record: ContactRecord) -> Figure | None:
+    return _total(_donations(crm, record))
+
+
 def _given_this_year(crm: Crm, record: ContactRecord) -> Figure | None:
     """Total the Donations whose Date accepted falls in the current calendar year."""
     year = timezone.localdate().year
-    this_year = [
-        donation for donation in _donations(crm, record) if donation.date_accepted.year == year
-    ]
-    if not this_year:
-        return None
-    return Figure(dollars(sum(donation.amount for donation in this_year)))
+    donations = _donations(crm, record)
+    return _total([donation for donation in donations if donation.date_accepted.year == year])
 
 
 def _last_donation(crm: Crm, record: ContactRecord) -> Figure | None:

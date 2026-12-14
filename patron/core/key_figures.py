@@ -16,7 +16,7 @@ show. A Key figure shows only where an Admin places it in the Contact page layou
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -26,7 +26,7 @@ from django.utils.formats import date_format
 
 from patron.core.contact_record import ContactRecord
 from patron.core.permissions import CONTACT_READ, CORE_PLUGIN
-from patron.core.plugin_registry import granting_prefixes, installed_manifests
+from patron.core.plugin_offerings import PluginOfferings
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -60,8 +60,7 @@ class KeyFigure:
     read: Callable[[Crm, ContactRecord], Figure | None]
 
 
-# Each Key figure by its name, with the plugin that registered it.
-_key_figures: dict[str, tuple[str, KeyFigure]] = {}
+_key_figures = PluginOfferings[KeyFigure]("Key figure")
 
 
 def register_key_figure(plugin: str, figure: KeyFigure) -> None:
@@ -70,14 +69,12 @@ def register_key_figure(plugin: str, figure: KeyFigure) -> None:
     Raises:
         ValueError: the Key figure's name does not start with the plugin's name and a colon.
     """
-    if not figure.name.startswith(f"{plugin}:"):
-        raise ValueError(f"Name the Key figure {plugin}:<name>, not {figure.name}.")
-    _key_figures[figure.name] = (plugin, figure)
+    _key_figures.register(plugin, figure)
 
 
 def offered_key_figures() -> list[KeyFigure]:
     """Return the Key figures of the core and of each enabled plugin."""
-    return _key_figures_of(granting_prefixes())
+    return _key_figures.offered()
 
 
 def placeable_key_figure_names() -> frozenset[str]:
@@ -86,12 +83,7 @@ def placeable_key_figure_names() -> frozenset[str]:
     A disabled plugin's Key figures stay placeable, so they keep their place in the row when
     an Admin saves the layout, and come back when the plugin is enabled again.
     """
-    installed = {CORE_PLUGIN, *(manifest.name for manifest in installed_manifests())}
-    return frozenset(figure.name for figure in _key_figures_of(installed))
-
-
-def _key_figures_of(plugins: Collection[str]) -> list[KeyFigure]:
-    return [figure for plugin, figure in _key_figures.values() if plugin in plugins]
+    return _key_figures.placeable_names()
 
 
 def _day(moment: datetime) -> str:

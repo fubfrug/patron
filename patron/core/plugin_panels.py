@@ -4,23 +4,20 @@ A plugin registers each panel once, when Django loads it, usually in `AppConfig.
 
     register_panel("donations", Panel("donations:donations", "Donations", ...))
 
-A panel's name starts with its plugin's name and a colon, as a Key figure's does, so it never
-takes the name of a field or a core panel. A panel names the Permission its reader needs. Its
-`read` returns what its template draws, as the `panel` variable, for the Contact as the reader
-sees it. A panel shows only where an Admin places it in a Contact page layout.
-
-While its plugin is disabled, a panel leaves the page but stays placeable, so it keeps its
-place when an Admin saves the layout and comes back when the plugin is enabled again.
+A panel follows the naming and placement rules of every plugin offering, in
+`plugin_offerings`. It names the Permission its reader needs. Its `read` returns what its
+template draws, as the `panel` variable, for the Contact as the reader sees it. A panel shows
+only where an Admin places it in a Contact page layout.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from patron.core.contact_record import ContactRecord
-from patron.core.plugin_registry import granting_prefixes, installed_manifests
+from patron.core.plugin_offerings import PluginOfferings
 
 if TYPE_CHECKING:
     from patron.core.crm import Crm
@@ -46,8 +43,7 @@ class Panel:
     read: Callable[[Crm, ContactRecord], Mapping[str, object]]
 
 
-# Each panel by its name, with the plugin that registered it.
-_panels: dict[str, tuple[str, Panel]] = {}
+_panels = PluginOfferings[Panel]("panel")
 
 
 def register_panel(plugin: str, panel: Panel) -> None:
@@ -56,21 +52,14 @@ def register_panel(plugin: str, panel: Panel) -> None:
     Raises:
         ValueError: the panel's name does not start with the plugin's name and a colon.
     """
-    if not panel.name.startswith(f"{plugin}:"):
-        raise ValueError(f"Name the panel {plugin}:<name>, not {panel.name}.")
-    _panels[panel.name] = (plugin, panel)
+    _panels.register(plugin, panel)
 
 
 def offered_panels() -> list[Panel]:
     """Return the panels of each enabled plugin."""
-    return _panels_of(granting_prefixes())
+    return _panels.offered()
 
 
 def placeable_panel_names() -> frozenset[str]:
     """Return the names of the panels of each installed plugin, enabled or not."""
-    installed = {manifest.name for manifest in installed_manifests()}
-    return frozenset(panel.name for panel in _panels_of(installed))
-
-
-def _panels_of(plugins: Collection[str]) -> list[Panel]:
-    return [panel for plugin, panel in _panels.values() if plugin in plugins]
+    return _panels.placeable_names()

@@ -66,7 +66,7 @@ def _panel_values(crm: Crm, record: ContactRecord) -> Mapping[str, object]:
     return {
         "donations": donations[:PANEL_DONATION_COUNT],
         "count": len(donations),
-        "record_url": reverse("record_donation", args=[record.id]) if can_record else "",
+        "record_url": reverse("donations:record_donation", args=[record.id]) if can_record else "",
     }
 
 

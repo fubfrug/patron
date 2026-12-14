@@ -7,7 +7,7 @@ from importlib.util import find_spec
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.views import LogoutView
-from django.urls import URLPattern, URLResolver, include, path
+from django.urls import URLResolver, include, path
 
 from patron.core.access_pages import (
     clone_role_page,
@@ -129,10 +129,12 @@ urlpatterns = [
 def _plugin_routes() -> list[URLResolver]:
     """Mount the `urls` module of each loaded Feature plugin that has one at `<name>/`.
 
-    The prefix keeps a plugin's routes from taking a core route or another plugin's.
+    The path prefix and the URL namespace, both the plugin's name, keep a plugin's routes and
+    route names from taking the core's or another plugin's. Reverse a plugin route by its
+    namespace, such as `donations:record_donation`.
     """
     return [
-        path(f"{plugin.name}/", include(f"{plugin.module}.urls"))
+        path(f"{plugin.name}/", include((f"{plugin.module}.urls", plugin.name)))
         for plugin in settings.PATRON_PLUGINS
         if plugin.is_feature
         and apps.is_installed(plugin.module)
@@ -140,4 +142,4 @@ def _plugin_routes() -> list[URLResolver]:
     ]
 
 
-urlpatterns: list[URLPattern | URLResolver] = [*urlpatterns, *_plugin_routes()]
+urlpatterns += _plugin_routes()

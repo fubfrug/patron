@@ -11,11 +11,12 @@ It registers each Command once, when Django loads it, usually in `AppConfig.read
 2. Validate the request, with `validate`.
 3. Open a transaction and set the audit actor.
 4. Run the handler, `handle`.
-6. Commit.
+5. Commit.
 
-A read runs steps 1 and 4 only. A Command does no merge or erase, so it has no step 5. It has
-no step 7 of its own either: a Command reads Contacts only through the `Crm` it is given,
-which hides Sensitive fields already, and a plugin's own records hold no Sensitive fields.
+A read runs steps 1 and 4 only. This is ADR 0006's Pipeline without its merge and erase
+handlers, which no Command runs, and without hiding Sensitive fields: a Command reads Contacts
+only through the `Crm` it is given, which hides them already, and a plugin's own records hold
+no Sensitive fields.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ from patron.core.permissions import permission_prefix
 if TYPE_CHECKING:
     from patron.core.crm import Crm
 
-# Each registered Command class, with the plugin that registered it.
-_commands: dict[type[Command[object]], str] = {}
+# Every registered Command class.
+_commands: set[type[Command[object]]] = set()
 
 
 class Command[Result]:
@@ -71,7 +72,7 @@ def register_command(plugin: str, command: type[Command[object]]) -> None:
         raise ValueError(
             f"A {plugin} Command needs a {plugin}: Permission, not {command.permission}."
         )
-    _commands[command] = plugin
+    _commands.add(command)
 
 
 class CommandOperations:

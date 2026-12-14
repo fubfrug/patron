@@ -215,7 +215,8 @@ These rules apply to every panel:
 
 Put your pages' routes in a `urls` module in your package. Patron mounts them under your
 plugin's name, so `path("contacts/<int:contact_id>/new/", ...)` in the widgets plugin answers
-at `/widgets/contacts/<id>/new/`. Each page extends `base.html`, and each read and write goes
+at `/widgets/contacts/<id>/new/`. Your route names sit in a namespace of the same name, so
+reverse them as `widgets:<route name>`. Each page extends `base.html`, and each read and write goes
 through a Command. To show a Command's `ValidationError` on a form, use `save_or_add_errors`.
 
 ## Merge and erase handlers
