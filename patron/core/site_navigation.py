@@ -18,7 +18,13 @@ from django.urls import reverse
 
 from patron.core.crm import Crm
 from patron.core.import_targets import permitted_targets
-from patron.core.permissions import ACCESS_MANAGE, CONTACT_READ, CONTACT_WRITE, PLUGIN_MANAGE
+from patron.core.permissions import (
+    ACCESS_MANAGE,
+    CONTACT_READ,
+    CONTACT_WRITE,
+    PLUGIN_MANAGE,
+    permission_prefix,
+)
 from patron.core.plugin_offerings import PluginOfferings
 
 # The core's groups. The menu shows the core's pages first, then each plugin's, then Admin pages.
@@ -30,7 +36,8 @@ ADMIN_GROUP = "Admin"
 class Page:
     """One page in the main menu, and whether a user with these Permissions may open it.
 
-    `icon` names a template in `patron/templates/icons/`, without its `.html` extension.
+    `icon` names a template in the `icon_folder` template folder, without its `.html`
+    extension. A core page's icons live in `patron/templates/icons/`.
     """
 
     label: str
@@ -38,6 +45,7 @@ class Page:
     icon: str
     group: str
     opens: Callable[[Collection[str]], bool]
+    icon_folder: str = "icons"
 
 
 @dataclass(frozen=True)
@@ -48,9 +56,10 @@ class MenuPage:
         label: The link's text, such as "Deposit batches".
         url_name: The page's route name, in the plugin's URL namespace, such as
             `donations:deposit_batches`. It also names the page as a plugin offering.
-        icon: The plugin's icon template under `icons/`, without its `.html` extension.
+        icon: The plugin's icon template in its `<plugin>/icons/` template folder, without
+            its `.html` extension. The folder keeps it from replacing another's icon.
         group: The heading of the plugin's group in the menu, such as "Donations".
-        permission: The Permission a user needs to see the link.
+        permission: The Permission a user needs to see the link, one of the plugin's own.
     """
 
     label: str
@@ -63,8 +72,19 @@ class MenuPage:
     def name(self) -> str:
         return self.url_name
 
+    @property
+    def plugin(self) -> str:
+        return permission_prefix(self.permission)
+
     def as_page(self) -> Page:
-        return Page(self.label, self.url_name, self.icon, self.group, _holds(self.permission))
+        return Page(
+            self.label,
+            self.url_name,
+            self.icon,
+            self.group,
+            _holds(self.permission),
+            icon_folder=f"{self.plugin}/icons",
+        )
 
 
 _plugin_pages = PluginOfferings[MenuPage]("menu page")
@@ -74,8 +94,13 @@ def register_menu_page(plugin: str, page: MenuPage) -> None:
     """Show the page in the main menu while the plugin is installed and enabled.
 
     Raises:
-        ValueError: the page's route name is not in the plugin's URL namespace.
+        ValueError: the page's route name is not in the plugin's URL namespace, or its
+            Permission is not one of the plugin's own.
     """
+    if page.plugin != plugin:
+        raise ValueError(
+            f"A {plugin} menu page needs a {plugin}: Permission, not {page.permission}."
+        )
     _plugin_pages.register(plugin, page)
 
 
@@ -150,6 +175,6 @@ def _link(request: HttpRequest, page: Page) -> NavigationLink:
     return NavigationLink(
         label=page.label,
         url=url,
-        icon_template=f"icons/{page.icon}.html",
+        icon_template=f"{page.icon_folder}/{page.icon}.html",
         is_current=request.path == url,
     )

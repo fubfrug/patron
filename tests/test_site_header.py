@@ -7,10 +7,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
-from patron.core.site_navigation import PAGES
+from patron.core.site_navigation import PAGES, MenuPage, register_menu_page
 
 ADMIN_GROUPS = {
     "Contacts": {
@@ -155,3 +156,29 @@ def test_a_signed_out_page_has_no_navigation_or_sign_out(client: Client, db: Non
     assert "<nav" not in menu
     assert "Sign out" not in menu
     assert "<script" not in page
+
+
+@pytest.mark.parametrize(
+    ("url_name", "permission", "message"),
+    [
+        ("donations:shelf", "core:contact.read", "needs a donations: Permission"),
+        ("shelf", "donations:donation.read", "Name the menu page donations:"),
+    ],
+)
+def test_a_plugin_menu_page_stays_inside_its_plugin(
+    url_name: str, permission: str, message: str
+) -> None:
+    page = MenuPage("Shelf", url_name, "box", "Donations", permission)
+
+    with pytest.raises(ValueError, match=message):
+        register_menu_page("donations", page)
+
+
+def test_a_plugin_menu_link_draws_the_plugin_s_own_icon(client: Client, clerk_user: User) -> None:
+    client.force_login(clerk_user)
+
+    menu = menu_of(client.get("/contacts/").text)
+
+    [link] = re.findall(r'<a href="/donations/deposit-batches/".*?</a>', menu, re.DOTALL)
+    assert '<svg class="icon"' in link
+    assert "M11.12 2.198" in link

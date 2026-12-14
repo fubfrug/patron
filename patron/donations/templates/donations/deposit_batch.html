@@ -5,7 +5,7 @@
   <h1>Deposit of {{ batch.deposit_date|date:"M j, Y" }}</h1>
   <dl class="batch-total">
     <dt>Total, to compare with the bank deposit</dt>
-    <dd>{{ batch.total_shown }}</dd>
+    <dd class="figure-value">{{ batch.total_shown }}</dd>
     <dt>Donations</dt>
     <dd>{{ batch.donation_count }} Donation{{ batch.donation_count|pluralize }}</dd>
   </dl>
@@ -27,7 +27,7 @@
             <tr>
               <td>{{ donation.date_accepted|date:"M j, Y" }}</td>
               <th scope="row"><a href="{% url 'contact' donation.donor_id %}">{{ donor }}</a></th>
-              <td>{{ donation.payment_method_label }}{% if donation.check_number %} {{ donation.check_number }}{% endif %}</td>
+              <td>{{ donation.payment_shown }}</td>
               <td class="number">{{ donation.amount_shown }}</td>
               {% if can_change %}
                 <td>

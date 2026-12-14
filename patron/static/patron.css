@@ -932,12 +932,9 @@ th {
   margin-bottom: 0;
 }
 
-/* A Deposit batch's total, set large like a Key figure, to compare with the bank deposit. */
+/* A Deposit batch's total is set like a Key figure's value, with room below it. */
 .batch-total dd {
   margin-bottom: 0.75rem;
-  font-size: 1.1875rem; /* 19px */
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 dl {

@@ -2,7 +2,7 @@
 {% if panel.donations %}
   <ul class="rows">
     {% for donation in panel.donations %}
-      <li><span>{{ donation.date_accepted|date:"M j, Y" }}</span><span>{{ donation.amount_shown }} · {{ donation.payment_method_label }}{% if donation.check_number %} {{ donation.check_number }}{% endif %}</span></li>
+      <li><span>{{ donation.date_accepted|date:"M j, Y" }}</span><span>{{ donation.amount_shown }} · {{ donation.payment_shown }}</span></li>
     {% endfor %}
   </ul>
   {% if panel.count > panel.donations|length %}<p class="empty-area">{{ panel.count }} Donations in all.</p>{% endif %}

@@ -15,7 +15,6 @@ from patron.plugin_contract import Command, Crm
 
 DONATION_READ = "donations:donation.read"
 DONATION_WRITE = "donations:donation.write"
-PaymentMethod = Donation.PaymentMethod
 
 
 @dataclass(frozen=True)
@@ -53,6 +52,11 @@ class DonationRecord:
     def payment_method_label(self) -> str:
         """The Payment method as people read it, such as "Check"."""
         return Donation.PaymentMethod(self.payment_method).label
+
+    @property
+    def payment_shown(self) -> str:
+        """The Payment method with its check number, if any, such as "Check 1042"."""
+        return f"{self.payment_method_label} {self.check_number}".strip()
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,12 @@ class RecordJointCheck(Command[list[DonationRecord]]):
         """Return each Donor's Donation, checked and unsaved."""
         donations = [
             _checked_donation(
-                crm, donor_id, self.date_accepted, amount, PaymentMethod.CHECK, self.check_number
+                crm,
+                donor_id,
+                self.date_accepted,
+                amount,
+                Donation.PaymentMethod.CHECK,
+                self.check_number,
             )
             for donor_id, amount in (
                 (self.first_donor_id, self.first_amount),

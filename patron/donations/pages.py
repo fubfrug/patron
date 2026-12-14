@@ -90,7 +90,13 @@ class JointCheckForm(forms.Form):
         widget=forms.TextInput(_AMOUNT_ATTRS),
     )
 
-    def __init__(self, *args: object, donor: ContactRecord, crm: Crm, **kwargs: object) -> None:
+    def __init__(
+        self,
+        *args: object,
+        donor: ContactRecord,
+        related: list[tuple[int, str]],
+        **kwargs: object,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.fields["handling"].choices = [
             (self.SPLIT, "Split it between two Donors"),
@@ -98,7 +104,7 @@ class JointCheckForm(forms.Form):
         ]
         self.fields["second_donor"].choices = [
             ("", "Choose the other Donor"),
-            *_related(crm, donor),
+            *related,
         ]
         self.fields["first_amount"].label = f"{donor.heading}'s share in dollars"
 
@@ -120,11 +126,11 @@ def joint_check_page(request: HttpRequest, contact_id: int) -> HttpResponse:
     crm = Crm(request.user)
     crm.require(DONATION_WRITE)
     donor = crm.get_contact(contact_id)
-    form = JointCheckForm(request.POST or None, donor=donor, crm=crm)
+    related = _related(crm, donor)
+    form = JointCheckForm(request.POST or None, donor=donor, related=related)
     recorded = save_or_add_errors(form, lambda data: _record_joint_check(crm, donor, data))
     if recorded is None:
-        has_related = len(form.fields["second_donor"].choices) > 1
-        context = {"form": form, "donor": donor, "has_related": has_related}
+        context = {"form": form, "donor": donor, "has_related": bool(related)}
         return render(request, "donations/joint_check.html", context)
     return redirect("contact", contact_id=donor.id)
 

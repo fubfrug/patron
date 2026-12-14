@@ -12,15 +12,13 @@ from decimal import Decimal
 from typing import ClassVar
 
 from django.core.exceptions import ValidationError
-from django.db.models import Count, DecimalField, QuerySet, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Count, QuerySet, Sum
+from django.utils.formats import date_format
 
 from patron.donations.commands import DONATION_READ, DONATION_WRITE, DonationRecord
 from patron.donations.models import DepositBatch, Donation
 from patron.donations.money import dollars
 from patron.plugin_contract import Command, Crm, NotFoundError
-
-ZERO_DOLLARS = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
 
 
 @dataclass(frozen=True)
@@ -164,11 +162,10 @@ class UnbatchedDonations(Command[list[DonationRecord]]):
         return _donation_records(donations.order_by("-date_accepted", "-id"))
 
 
-def _find_batch(batch_id: int, batches: QuerySet[DepositBatch] | None = None) -> DepositBatch:
-    if batches is None:
-        batches = DepositBatch.objects.all()
+def _find_batch(batch_id: int) -> DepositBatch:
+    """Return the batch with its total and count, from `_batches_with_totals`."""
     try:
-        return batches.get(id=batch_id)
+        return _batches_with_totals().get(id=batch_id)
     except DepositBatch.DoesNotExist:
         raise NotFoundError(f"No Deposit batch has id {batch_id}.") from None
 
@@ -177,20 +174,20 @@ def _refuse_if_in_another_batch(donation: Donation, batch_id: int) -> None:
     if donation.deposit_batch_id in (None, batch_id):
         return
     raise ValidationError(
-        f"The Donation of {dollars(donation.amount)} accepted {donation.date_accepted:%b %-d, %Y}"
-        " is already in a Deposit batch."
+        f"The Donation of {dollars(donation.amount)} accepted"
+        f" {date_format(donation.date_accepted, 'M j, Y')} is already in a Deposit batch."
     )
 
 
 def _batches_with_totals() -> QuerySet[DepositBatch]:
     return DepositBatch.objects.annotate(
-        total=Coalesce(Sum("donations__amount"), ZERO_DOLLARS),
+        total=Sum("donations__amount", default=Decimal("0.00")),
         donation_count=Count("donations"),
     )
 
 
 def _batch_record(batch_id: int) -> DepositBatchRecord:
-    return _record_of(_find_batch(batch_id, _batches_with_totals()))
+    return _record_of(_find_batch(batch_id))
 
 
 def _record_of(batch: DepositBatch) -> DepositBatchRecord:

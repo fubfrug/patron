@@ -244,8 +244,10 @@ register_menu_page(
 These rules apply to every menu link:
 
 - The route name is in your plugin's namespace, such as `widgets:shelf`.
-- Your plugin ships the icon, as a template at `templates/icons/<icon>.html` in your package.
-  Follow the icon rules in the [design language](./design/design-language.md#icons).
+- The Permission is one of your plugin's own, as a Command's is.
+- Your plugin ships the icon, as a template at `templates/<name>/icons/<icon>.html` in your
+  package, such as `templates/widgets/icons/box.html`. Follow the icon rules in the
+  [design language](./design/design-language.md#icons).
 - The link sits under its `group` heading, after the core's Contacts pages and before the Admin
   pages. It shows only to people who hold its `permission`, and only while your plugin is
   enabled.

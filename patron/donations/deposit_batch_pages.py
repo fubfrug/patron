@@ -12,6 +12,7 @@ from django import forms
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.utils.formats import date_format
 from django.views.decorators.http import require_POST
 
 from patron.donations.commands import DONATION_READ, DONATION_WRITE, DonationRecord
@@ -76,8 +77,8 @@ def deposit_batches_page(request: HttpRequest) -> HttpResponse:
 def deposit_batch_page(request: HttpRequest, batch_id: int) -> HttpResponse:
     """Show a Deposit batch: its total, its Donations, and the Donations that may join it."""
     crm = Crm(request.user)
-    crm.require(DONATION_READ)
-    return _render_batch(request, crm, batch_id, add_form=None)
+    batch = crm.perform(DepositBatchDetails(batch_id))
+    return _render_batch(request, crm, batch, add_form=None)
 
 
 @login_required
@@ -85,13 +86,14 @@ def deposit_batch_page(request: HttpRequest, batch_id: int) -> HttpResponse:
 def add_to_deposit_batch_page(request: HttpRequest, batch_id: int) -> HttpResponse:
     crm = Crm(request.user)
     crm.require(DONATION_WRITE)
-    form = _add_form(crm, crm.perform(DepositBatchDetails(batch_id)), request.POST)
+    batch = crm.perform(DepositBatchDetails(batch_id))
+    form = _add_form(crm, batch, request.POST)
     added = save_or_add_errors(
         form,
         lambda data: crm.perform(AddToDepositBatch(batch_id, tuple(data["donations"]))),
     )
     if added is None:
-        return _render_batch(request, crm, batch_id, add_form=form)
+        return _render_batch(request, crm, batch, add_form=form)
     return redirect("donations:deposit_batch", batch_id=batch_id)
 
 
@@ -106,16 +108,18 @@ def remove_from_deposit_batch_page(
 
 
 def _render_batch(
-    request: HttpRequest, crm: Crm, batch_id: int, add_form: AddDonationsForm | None
+    request: HttpRequest,
+    crm: Crm,
+    batch: DepositBatchRecord,
+    add_form: AddDonationsForm | None,
 ) -> HttpResponse:
     """Draw the batch page. `add_form` is a submitted form to show again with its errors."""
-    batch = crm.perform(DepositBatchDetails(batch_id))
     can_change = DONATION_WRITE in crm.permissions()
     if can_change and add_form is None:
         add_form = _add_form(crm, batch, None)
     context = {
         "batch": batch,
-        "rows": _with_donor_names(crm, crm.perform(DepositBatchDonations(batch_id))),
+        "rows": _with_donor_names(crm, crm.perform(DepositBatchDonations(batch.id))),
         "can_change": can_change,
         "add_form": add_form,
     }
@@ -125,16 +129,16 @@ def _render_batch(
 def _add_form(crm: Crm, batch: DepositBatchRecord, data: object) -> AddDonationsForm:
     waiting = crm.perform(UnbatchedDonations(accepted_by=batch.deposit_date))
     choices = [
-        (donation.id, f"{donation.date_accepted:%b %-d, %Y} · {donor} · {_described(donation)}")
+        (donation.id, _choice_label(donation, donor))
         for donation, donor in _with_donor_names(crm, waiting)
     ]
     return AddDonationsForm(data, choices=choices)
 
 
-def _described(donation: DonationRecord) -> str:
-    """The amount and Payment method, such as "$250.00 · Check 1042"."""
-    method = f"{donation.payment_method_label} {donation.check_number}".strip()
-    return f"{donation.amount_shown} · {method}"
+def _choice_label(donation: DonationRecord, donor: str) -> str:
+    """A Donation as a checkbox label, such as "Mar 2, 2026 · Jane Smith · $250.00 · Cash"."""
+    accepted = date_format(donation.date_accepted, "M j, Y")
+    return f"{accepted} · {donor} · {donation.amount_shown} · {donation.payment_shown}"
 
 
 def _with_donor_names(
