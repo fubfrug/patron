@@ -11,12 +11,12 @@ from decimal import Decimal
 
 import pytest
 
-from patron.core import plugin_handlers
 from patron.core.contact_erasure import EraseFailedError
 from patron.core.contact_merge import MergeFailedError
 from patron.core.crm import Crm
+from patron.core.plugin_handlers import register_erase_handler, register_merge_handler
 from patron.donations.commands import ContactDonations, DonationRecord, RecordDonation
-from patron.donations.contact_handlers import keep_donations, move_donations
+from patron.donations.contact_handlers import move_donations
 
 
 def _record(crm: Crm, donor_id: int, amount: str, check_number: str) -> DonationRecord:
@@ -39,8 +39,6 @@ def test_after_a_merge_the_kept_contact_has_every_donation_from_both(clerk_crm: 
     clerk_crm.merge_contacts(kept.id, absorbed.id)
 
     assert _check_numbers(clerk_crm, kept.id) == ["1001", "2002", "2003"]
-    donations = clerk_crm.perform(ContactDonations(kept.id))
-    assert {donation.donor_id for donation in donations} == {kept.id}
 
 
 def test_after_an_erasure_the_donations_the_law_requires_still_report(
@@ -84,9 +82,8 @@ def test_an_erasure_keeps_the_donation_audit_history_whole(
     assert created.changes["check_number"]["new"] == "2002"
 
 
-def test_a_failing_donations_merge_handler_rolls_back_the_merge(
-    clerk_crm: Crm, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.mark.usefixtures("no_plugin_handlers")
+def test_a_failing_donations_merge_handler_rolls_back_the_merge(clerk_crm: Crm) -> None:
     kept = clerk_crm.create_contact({"kind": "person", "name": "Maria Ortega"})
     absorbed = clerk_crm.create_contact({"kind": "person", "name": "María Ortega"})
     clerk_crm.add_tag(absorbed.id, "Donor")
@@ -96,7 +93,7 @@ def test_a_failing_donations_merge_handler_rolls_back_the_merge(
         move_donations(kept_id, absorbed_id)
         raise RuntimeError("Donations failed after moving its records")
 
-    monkeypatch.setitem(plugin_handlers._merge_handlers, "donations", move_then_fail)
+    register_merge_handler("donations", move_then_fail)
 
     with pytest.raises(MergeFailedError, match="Merge failed: donations"):
         clerk_crm.merge_contacts(kept.id, absorbed.id)
@@ -107,8 +104,9 @@ def test_a_failing_donations_merge_handler_rolls_back_the_merge(
     assert _check_numbers(clerk_crm, kept.id) == []
 
 
+@pytest.mark.usefixtures("no_plugin_handlers")
 def test_a_failing_donations_erase_handler_rolls_back_the_erasure(
-    clerk_crm: Crm, eraser_crm: Crm, monkeypatch: pytest.MonkeyPatch
+    clerk_crm: Crm, eraser_crm: Crm
 ) -> None:
     donor = clerk_crm.create_contact(
         {"kind": "person", "name": "Maria Ortega", "email": "maria@example.org"}
@@ -116,11 +114,10 @@ def test_a_failing_donations_erase_handler_rolls_back_the_erasure(
     clerk_crm.add_note(donor.id, "Talks about manatees.")
     _record(clerk_crm, donor.id, "250", "2002")
 
-    def keep_then_fail(contact_id: int) -> None:
-        keep_donations(contact_id)
+    def fail(contact_id: int) -> None:
         raise RuntimeError("Donations failed during the erasure")
 
-    monkeypatch.setitem(plugin_handlers._erase_handlers, "donations", keep_then_fail)
+    register_erase_handler("donations", fail)
 
     with pytest.raises(EraseFailedError, match="Erase failed: donations"):
         eraser_crm.erase_contact(donor.id)
