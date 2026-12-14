@@ -963,21 +963,21 @@ form.inline select {
   font-weight: 600;
 }
 
-/* The new Contact page's "Check first:" notice sits above the Overview's first section. */
-.check-first {
-  margin-top: var(--gap);
-}
-
-.check-first > :first-child {
+.notice > :first-child {
   margin-top: 0;
 }
 
-.check-first > :last-child {
+.notice > :last-child {
   margin-bottom: 0;
 }
 
-.check-first a {
+.notice a {
   color: inherit;
+}
+
+/* The new Contact page's "Check first:" notice sits above the Overview's first section. */
+.check-first {
+  margin-top: var(--gap);
 }
 
 form.warning p {

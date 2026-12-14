@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from patron.core import contact_matching
 from patron.core.audit_actor import audited_transaction
 from patron.core.contact_matching import MatchOutcome, MatchResult, SuggestedMatchRecord
-from patron.core.contact_record import ContactRecord, NoteRecord, contact_summary
+from patron.core.contact_record import ContactRecord, contact_summary
 from patron.core.models import Contact, SuggestedMatch
 from patron.core.permissions import CONTACT_READ, CONTACT_WRITE
 from patron.core.record_lookup import NotFoundError, find_record
@@ -52,7 +52,7 @@ class MatchingOperations:
     _valid_new_contact: Callable[[Mapping[str, object]], Contact]
     _record: Callable[[Contact], ContactRecord]
     _hidden_fields: Callable[[], frozenset[str]]
-    add_note: Callable[..., NoteRecord]
+    _save_new_contact: Callable[..., None]
     merge_contacts: Callable[[int, int], None]
 
     def find_or_suggest(self, fields: Mapping[str, object]) -> MatchResult:
@@ -98,12 +98,13 @@ class MatchingOperations:
         with audited_transaction(self._audit_actor):
             contact_matching.lock_matching()
             reasons = contact_matching.candidates(fields).reasons()
-            if not reasons.keys() <= set(checked_ids):
-                return NewContactCheck(None, self._possible_matches(reasons))
-            contact.save()
-            if first_note:
-                self.add_note(contact.id, first_note, sensitive=note_sensitive)
-            contact_matching.suggest(contact.id, reasons)
+            unchecked = not reasons.keys() <= set(checked_ids)
+            if not unchecked:
+                self._save_new_contact(contact, first_note, note_sensitive=note_sensitive)
+                contact_matching.suggest(contact.id, reasons)
+        # The notice only shows the matches, so it is built after the lock is released.
+        if unchecked:
+            return NewContactCheck(None, self._possible_matches(reasons))
         return NewContactCheck(self._record(contact), ())
 
     def _possible_matches(self, reasons: Mapping[int, str]) -> tuple[PossibleMatch, ...]:

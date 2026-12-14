@@ -10,14 +10,17 @@ from __future__ import annotations
 from django.contrib.auth.models import User
 from django.test import Client
 
+from patron.core.contact_editing import CHECKED_MATCH_INPUT, SAVE_ANYWAY_BUTTON
 from patron.core.contact_matching import UNEXPLAINED_REASON, Reason, reason_label
 from patron.core.crm import Crm
+from tests.test_contact_edit_mode import part_of
+
+SAVE_ANYWAY = {SAVE_ANYWAY_BUTTON: "1"}
 
 
 def notice_of(page: str) -> str:
     """Return the "Check first:" notice of the page."""
-    begin = page.index('<div class="notice check-first"')
-    return page[begin : page.index("</div>", begin)]
+    return part_of(page, '<div class="notice check-first"', "</div>")
 
 
 def test_a_same_email_match_shows_the_notice_and_saves_nothing(
@@ -120,7 +123,7 @@ def test_save_anyway_creates_the_contact_and_records_a_suggested_match_for_each(
     staff_client.post("/contacts/new/", details)
     saved = staff_client.post(
         "/contacts/new/",
-        {**details, "save-anyway": "1", "checked-match": [by_zip.id, by_phone.id]},
+        {**details, **SAVE_ANYWAY, CHECKED_MATCH_INPUT: [by_zip.id, by_phone.id]},
     )
 
     [new_id] = {contact.id for contact in crm.search_contacts("Delgado")} - {by_zip.id, by_phone.id}
@@ -149,8 +152,8 @@ def test_save_anyway_records_a_suggested_match_for_a_same_email_match(
             "kind": "person",
             "name": "Mari Delgado",
             "email": "maria@example.org",
-            "save-anyway": "1",
-            "checked-match": [maria.id],
+            **SAVE_ANYWAY,
+            CHECKED_MATCH_INPUT: [maria.id],
         },
     )
 
@@ -173,8 +176,8 @@ def test_save_anyway_shows_the_notice_again_for_a_contact_it_did_not_name(
             "name": "Maria Delgado",
             "postal_code": "76110",
             "phone": "817-555-0100",
-            "save-anyway": "1",
-            "checked-match": [maria.id],
+            **SAVE_ANYWAY,
+            CHECKED_MATCH_INPUT: [maria.id],
         },
     )
 
@@ -193,7 +196,7 @@ def test_save_contact_after_the_notice_still_checks_first(staff_client: Client, 
             "kind": "person",
             "name": "Maria Delgado",
             "postal_code": "76110",
-            "checked-match": [maria.id],
+            CHECKED_MATCH_INPUT: [maria.id],
         },
     )
 
@@ -211,8 +214,9 @@ def test_the_notice_offers_save_anyway_with_each_named_contact(
         {"kind": "person", "name": "Maria Delgado", "postal_code": "76110"},
     ).text
 
-    assert '<button type="submit" name="save-anyway" value="1">Save anyway</button>' in page
-    assert f'<input type="hidden" name="checked-match" value="{maria.id}">' in page
+    button = f'<button type="submit" name="{SAVE_ANYWAY_BUTTON}" value="1">Save anyway</button>'
+    assert button in page
+    assert f'<input type="hidden" name="{CHECKED_MATCH_INPUT}" value="{maria.id}">' in page
 
 
 def test_details_that_match_nothing_save_on_the_first_press(staff_client: Client, crm: Crm) -> None:
@@ -239,8 +243,8 @@ def test_a_check_with_a_bad_checked_match_value_shows_the_notice(
             "kind": "person",
             "name": "Maria Delgado",
             "postal_code": "76110",
-            "save-anyway": "1",
-            "checked-match": ["not-a-number"],
+            **SAVE_ANYWAY,
+            CHECKED_MATCH_INPUT: ["not-a-number"],
         },
     )
 

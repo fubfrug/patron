@@ -173,10 +173,10 @@ def new_contact_page(request: HttpRequest) -> HttpResponse:
             checked_ids=checked_match_ids(request.POST),
         ),
     )
-    if check is None or check.contact is None:
-        matches = check.matches if check else ()
-        return _render_new_contact(request, crm, form, note_form, matches=matches)
-    return redirect("contact", contact_id=check.contact.id)
+    if check is not None and check.contact is not None:
+        return redirect("contact", contact_id=check.contact.id)
+    matches = check.matches if check is not None else ()
+    return _render_new_contact(request, crm, form, note_form, matches=matches)
 
 
 @login_required
