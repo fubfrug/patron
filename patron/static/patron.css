@@ -963,6 +963,23 @@ form.inline select {
   font-weight: 600;
 }
 
+.notice > :first-child {
+  margin-top: 0;
+}
+
+.notice > :last-child {
+  margin-bottom: 0;
+}
+
+.notice a {
+  color: inherit;
+}
+
+/* The new Contact page's "Check first:" notice sits above the Overview's first section. */
+.check-first {
+  margin-top: var(--gap);
+}
+
 form.warning p {
   margin-top: 0;
 }
