@@ -176,7 +176,7 @@ The arguments are the table, the start of each audit row's event type (`widget` 
 
 These rules apply to every audited table:
 
-- `migrate` fails while a table in `audited_models` has no trigger.
+- `migrate` fails while a table in `audited_models` exists with no trigger.
 - A write with no actor fails. Write through a Command.
 - A Contact's history shows your table's rows only to a reader who holds the Permission you
   listed. Keep Sensitive data out of your tables: the history shows those rows whole.

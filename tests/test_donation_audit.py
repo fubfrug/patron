@@ -75,3 +75,23 @@ def test_migrate_refuses_to_finish_when_an_audited_table_has_no_trigger(
 
     with pytest.raises(CommandError, match="widgets"):
         call_command("migrate", verbosity=0)
+
+
+def test_an_audited_model_whose_table_does_not_exist_yet_needs_no_trigger(
+    db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Before a plugin's first migration, or after it is migrated to zero, its table is absent.
+    widgets_app = apps.get_app_config("widgets")
+    monkeypatch.setattr(
+        widgets_app, "audited_models", {"Widget": "widgets:widget.read"}, raising=False
+    )
+    monkeypatch.setattr(widgets_app.get_model("Widget")._meta, "db_table", "no_such_table")
+
+    assert missing_audit_triggers() == []
+
+
+def test_donations_migrate_to_zero_and_back_without_an_error(db: None) -> None:
+    call_command("migrate", "donations", "zero", verbosity=0)
+    call_command("migrate", "donations", verbosity=0)
+
+    assert missing_audit_triggers() == []

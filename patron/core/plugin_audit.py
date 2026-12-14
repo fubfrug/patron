@@ -9,8 +9,8 @@ The plugin's migration attaches the core's audit trigger to each one's table:
 
     operations = [..., attach_audit_trigger("donations", "donation", "donor_id")]
 
-`migrate` then refuses to finish while a listed table has no trigger, so a plugin can't
-forget one.
+`migrate` then refuses to finish while a listed table exists with no trigger, so a plugin
+can't forget one.
 """
 
 from __future__ import annotations
@@ -54,21 +54,30 @@ def audited_plugin_tables() -> dict[str, str]:
 
 
 def missing_audit_triggers() -> list[str]:
-    """Name each audited plugin table that has no audit trigger, in name order."""
-    tables = audited_plugin_tables()
+    """Name each audited plugin table that exists but has no audit trigger, in name order.
+
+    A table that does not exist yet, before its plugin's first migration or after a rollback,
+    needs no trigger.
+    """
     with connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT tables.relname
-            FROM pg_trigger triggers
-            JOIN pg_class tables ON tables.oid = triggers.tgrelid
-            JOIN pg_proc functions ON functions.oid = triggers.tgfoid
-            WHERE functions.proname = 'audit_row_change' AND tables.relname = ANY(%s)
+            FROM pg_class tables
+            WHERE tables.relname = ANY(%s)
+              AND tables.relkind = 'r'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM pg_trigger triggers
+                  JOIN pg_proc functions ON functions.oid = triggers.tgfoid
+                  WHERE triggers.tgrelid = tables.oid
+                    AND functions.proname = 'audit_row_change'
+              )
+            ORDER BY tables.relname
             """,
-            [list(tables)],
+            [list(audited_plugin_tables())],
         )
-        audited = {name for (name,) in cursor.fetchall()}
-    return sorted(set(tables) - audited)
+        return [name for (name,) in cursor.fetchall()]
 
 
 def _audited_models() -> Iterator[tuple[type[Model], str]]:
