@@ -24,11 +24,13 @@ class DonationsConfig(AppConfig):
             RecordDonation,
         )
         from patron.donations.contact_handlers import keep_donations, move_donations
+        from patron.donations.donation_import import DONATIONS_TARGET
         from patron.donations.giving_figures import GIVING_FIGURES
         from patron.donations.pages import DONATIONS_PANEL
         from patron.plugin_contract import (
             register_command,
             register_erase_handler,
+            register_import_target,
             register_key_figure,
             register_merge_handler,
             register_panel,
@@ -41,5 +43,6 @@ class DonationsConfig(AppConfig):
         register_command("donations", MarkCorporateOrLaborDonor)
         register_command("donations", IsCorporateOrLaborDonor)
         register_panel("donations", DONATIONS_PANEL)
+        register_import_target("donations", DONATIONS_TARGET)
         for figure in GIVING_FIGURES:
             register_key_figure("donations", figure)
