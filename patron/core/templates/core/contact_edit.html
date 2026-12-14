@@ -3,7 +3,7 @@
 The Contact page in edit mode, for a new Contact or a saved one. Each input sits where its value
 shows on the saved page, so nothing moves when staff save. One form holds the whole page.
 {% endcomment %}
-{% block title %}{% if contact %}Edit {{ contact.heading }}{% else %}New Contact{% endif %} · Patron{% endblock %}
+{% block title %}{{ heading }} · Patron{% endblock %}
 {% block layout %}{% if contact %}split{% else %}record{% endif %}{% endblock %}
 {% block content %}
   {% if contact %}
@@ -14,12 +14,12 @@ shows on the saved page, so nothing moves when staff save. One form holds the wh
     {% csrf_token %}
     <header class="record-header">
       {% if contact %}<a class="back-to-results" href="{% url 'search' %}{{ query_suffix }}">Back to results</a>{% endif %}
-      <h1 id="edit-heading" class="visually-hidden">{% if contact %}Edit {{ contact.heading }}{% else %}New Contact{% endif %}</h1>
+      <h1 id="edit-heading" class="visually-hidden">{{ heading }}</h1>
       {{ form.non_field_errors }}
       <div class="fields">
         {% for input in inputs.header %}{% include "core/contact_input_part.html" %}{% endfor %}
       </div>
-      {% if show_kind_button and "kind" in form.fields %}
+      {% if show_kind_button %}
         <p class="show-kind"><button type="submit" name="{{ show_kind_button }}" value="kind" formnovalidate{% if kind_switched %} data-return-focus{% endif %}>Show this kind's fields</button></p>
       {% endif %}
       <p class="actions">
@@ -65,7 +65,6 @@ shows on the saved page, so nothing moves when staff save. One form holds the wh
       // Without JavaScript, the button stays in view and does the same. Nothing is saved.
       (() => {
         const showButton = document.querySelector(".show-kind button");
-        if (!showButton) return;
         showButton.parentElement.hidden = true;
         for (const radio of document.querySelectorAll('input[name="kind"]')) {
           radio.addEventListener("change", () => showButton.click());

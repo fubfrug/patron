@@ -7,15 +7,16 @@ section, and every other field under "Other fields" in the Overview. Writes go t
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django import forms
-from django.db import transaction
 
-from patron.core.contact_fields import CORE_CONTACT_FIELDS, CUSTOM_VALUE_MAX_LENGTH
-from patron.core.contact_layout import SectionSpec, offered_items
-from patron.core.contact_record import ContactRecord
+from patron.core.contact_fields import (
+    CORE_CONTACT_FIELDS,
+    CUSTOM_VALUE_MAX_LENGTH,
+    custom_field_labels,
+)
+from patron.core.contact_layout import SectionSpec
 from patron.core.crm import Crm
 from patron.core.models import Contact
 
@@ -45,9 +46,9 @@ def contact_form_class(crm: Crm, *, kind_switch: bool = False) -> type[forms.Mod
         widgets={"street_address": forms.Textarea(attrs={"rows": 2})},
     )
     declared: dict[str, forms.Field] = {
-        name: forms.CharField(label=item.label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
-        for name, item in offered_items().items()
-        if name in writable and name not in CORE_CONTACT_FIELDS
+        name: forms.CharField(label=label, max_length=CUSTOM_VALUE_MAX_LENGTH, required=False)
+        for name, label in custom_field_labels().items()
+        if name in writable
     }
     if kind_switch and "kind" in writable:
         declared["kind"] = forms.ChoiceField(
@@ -57,22 +58,6 @@ def contact_form_class(crm: Crm, *, kind_switch: bool = False) -> type[forms.Mod
             widget=forms.RadioSelect,
         )
     return type("ContactForm", (core_form,), declared)
-
-
-class FirstNoteForm(forms.Form):
-    """A new Contact's optional first note.
-
-    The page shows the Sensitive box only to a user who may write Sensitive notes. `Crm`
-    refuses a Sensitive note from anyone else, and the new Contact with it.
-    """
-
-    text = forms.CharField(
-        label="Note",
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="Optional. Why you are adding this Contact, such as where you met them.",
-    )
-    sensitive = forms.BooleanField(label="Sensitive", required=False)
 
 
 @dataclass(frozen=True)
@@ -127,18 +112,3 @@ def typed_values(form: forms.Form) -> dict[str, object]:
     shows no errors.
     """
     return {name: form[name].data for name in form.fields}
-
-
-def create_contact_with_first_note(
-    crm: Crm, fields: Mapping[str, object], first_note: Mapping[str, object]
-) -> ContactRecord:
-    """Create the Contact and its first note, if it has one, in one transaction.
-
-    If `Crm` refuses the note, the Contact is not created either.
-    """
-    text = str(first_note.get("text", ""))
-    with transaction.atomic():
-        contact = crm.create_contact(fields)
-        if text:
-            crm.add_note(contact.id, text, sensitive=bool(first_note.get("sensitive")))
-    return contact

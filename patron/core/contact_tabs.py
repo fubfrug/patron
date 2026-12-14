@@ -48,3 +48,8 @@ def shown_tabs(
         )
         for tab in CONTACT_TABS
     )
+
+
+def new_contact_tabs(url: str) -> tuple[ShownTab, ...]:
+    """Return the tabs of a new Contact: only the Overview. The others open after the first save."""
+    return (ShownTab(OVERVIEW.label, url, count=None, is_current=True),)

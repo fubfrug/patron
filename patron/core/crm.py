@@ -120,10 +120,18 @@ class Crm(ContactSetupOperations, ImportOperations, AccessAdministration, Comman
         if permission not in self.permissions():
             raise PermissionDeniedError(permission)
 
-    def create_contact(self, fields: Mapping[str, object]) -> ContactRecord:
+    def create_contact(
+        self, fields: Mapping[str, object], *, first_note: str = "", note_sensitive: bool = False
+    ) -> ContactRecord:
+        """Create a Contact, and its first note when there is one, in one transaction.
+
+        If `add_note` refuses the note, the Contact is not created either.
+        """
         contact = self._valid_new_contact(fields)
         with audited_transaction(self._audit_actor):
             contact.save()
+            if first_note:
+                self.add_note(contact.id, first_note, sensitive=note_sensitive)
         return self._record(contact)
 
     def _valid_new_contact(self, fields: Mapping[str, object]) -> Contact:
