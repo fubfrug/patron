@@ -278,13 +278,13 @@ Register your target once, when Django loads your plugin:
 ```python
 from collections.abc import Mapping
 
-from patron.plugin_contract import Crm, ImportTarget, MatchResult, register_import_target
+from patron.plugin_contract import Crm, ImportedRecord, ImportTarget, register_import_target
 
 
-def import_widget(crm: Crm, values: Mapping[str, str]) -> MatchResult:
+def import_widget(crm: Crm, values: Mapping[str, str]) -> ImportedRecord:
     owner = crm.find_or_suggest({"kind": "person", "name": values["owner"]})
     # Write the widget for owner.contact here, through a Command.
-    return owner
+    return ImportedRecord(owner, summary=f"the {values['nickname']} widget")
 
 
 WIDGETS = ImportTarget(
@@ -301,9 +301,10 @@ Then call `register_import_target("widgets", WIDGETS)` in your `AppConfig.ready(
 
 These rules apply to every import target:
 
-- Patron offers your target only while your plugin is installed and enabled, and only to people who hold its `permission`.
+- Patron offers your target only while your plugin is installed and enabled, and only to people who hold both its `permission` and `core:contact.import`. Every row can create a Contact, so every import needs `core:contact.import`.
 - `import_row` gets the row's non-blank values, keyed by field name. It goes through `Crm` or a Command, so each write is checked and audited.
-- Find each row's Contact through `find_or_suggest`. Never match Contacts with your own query.
+- Find each row's Contact through `find_or_suggest`. Never match Contacts with your own query. To accept the same Contact columns as a Contacts import, reuse `CONTACTS_TARGET.fields` and `CONTACTS_TARGET.import_row`, as Donations does.
+- Return an `ImportedRecord` with the row's `MatchResult` and a `summary` of the record you created. The dry run and the done import list each summary under your target's `label`, such as "New Widgets".
 - To fail one row, raise `ValidationError`. The import reports the row with your message and carries on with the next row.
 - The dry run runs your `import_row` for real, then rolls the whole import back. Do no outside I/O in it.
 
