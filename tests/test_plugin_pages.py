@@ -13,6 +13,7 @@ from pytest_django.fixtures import Settings
 from patron.core.crm import Crm
 from patron.core.plugin_discovery import DiscoveredPlugin
 from patron.core.plugin_manifest import parse_manifest
+from patron.core.plugin_registry import find_plugin
 
 
 def test_staff_without_plugin_manage_cannot_open_the_plugin_pages(
@@ -37,7 +38,7 @@ def test_the_plugins_page_lists_each_plugin_and_its_state(admin_client: Client) 
 def test_the_plugins_page_shows_why_a_plugin_was_refused(
     admin_client: Client, settings: Settings
 ) -> None:
-    [widgets] = settings.PATRON_PLUGINS
+    widgets = find_plugin("widgets")
     settings.PATRON_PLUGINS = (replace(widgets, refusal="It supports versions 9."),)
 
     response = admin_client.get("/plugins/")
@@ -110,7 +111,7 @@ def test_the_roles_page_shows_a_notice_and_an_admin_dismisses_it(
     admin_crm.install_plugin("widgets", accept_full_access=True)
     reader = next(role for role in admin_crm.list_roles() if role.name == "Widget reader")
     admin_crm.clone_role(reader.id, name="Our widget reader")
-    [widgets] = settings.PATRON_PLUGINS
+    widgets = find_plugin("widgets")
     manifest = replace(
         widgets.manifest,
         permissions={**widgets.manifest.permissions, "widgets:widget.audit": "Audit widgets"},

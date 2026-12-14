@@ -161,6 +161,10 @@ _Avoid_: Date received, gift date, deposit date
 A group of hand-entered Donations that went to the bank together.
 _Avoid_: Deposit, batch
 
+**Joint check**:
+One check from two people, such as "Jane & Bob Smith". Staff split it between two Donors, with shares that add up to the check, or record it under one Donor, the way the gift was meant.
+_Avoid_: Shared check, couple's check
+
 **Unassigned payment**:
 A payment that came in without enough information to know which Donor gave it, waiting for staff to attach a Donor.
 _Avoid_: Anonymous donation, orphan payment
@@ -168,6 +172,18 @@ _Avoid_: Anonymous donation, orphan payment
 **Payment method**:
 The way a Donation arrived, such as ActBlue, Square, check, or cash.
 _Avoid_: Source, channel, platform
+
+**Refund**:
+Money the organization gives back from a Donation, recorded as a negative entry linked to that Donation. The Donation itself never changes. Its Refunds and Chargebacks together never exceed it.
+_Avoid_: Reversal, credit, return
+
+**Chargeback**:
+Money the Donor's bank takes back from a Donation. Patron records it the same way as a Refund.
+_Avoid_: Dispute, reversal
+
+**Void**:
+Marking a Donation, Refund, or Chargeback that was entered by mistake, with the reason. A voided entry stays on the record, marked as voided, and no longer counts toward giving. Nothing deletes a Donation.
+_Avoid_: Delete, cancel, remove
 
 **Comptroller**:
 The person who files the organization's campaign finance reports and reads, but does not edit, Donor records.
