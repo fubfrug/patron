@@ -7,42 +7,88 @@ from datetime import date
 from decimal import Decimal
 from typing import ClassVar
 
+from django.db.models import QuerySet
+
 from patron.donations.models import Donation
 from patron.donations.money import dollars
-from patron.plugin_contract import Command, Crm
+from patron.plugin_contract import Command, Crm, NotFoundError
 
 DONATION_READ = "donations:donation.read"
 DONATION_WRITE = "donations:donation.write"
 
 
+class DonationNotFoundError(NotFoundError):
+    """No Donation the actor may read has the requested id."""
+
+
+def find_entry(crm: Crm, entry_id: int, *, lock: bool) -> Donation:
+    """Return the Donation, refund, or chargeback, locked until commit when `lock` is set.
+
+    It reads the Donor through the `Crm`, so the actor needs the Permission to read Contacts.
+    """
+    entries: QuerySet[Donation] = Donation.objects.select_related("entered_by")
+    if lock:
+        entries = entries.select_for_update(of=("self",))
+    entry = entries.filter(pk=entry_id).first()
+    if entry is None:
+        raise DonationNotFoundError(entry_id)
+    crm.get_contact(entry.donor_id)
+    return entry
+
+
 @dataclass(frozen=True)
 class DonationRecord:
-    """One Donation as a Command returns it. `entered_by` is the username of who entered it."""
+    """One Donation, refund, or chargeback as a Command returns it.
+
+    `kind` is `donation`, `refund`, or `chargeback`. A refund or chargeback has a negative
+    `amount` and names its original in `refund_of_id`. `void_reason` is empty unless the entry
+    is voided. `entered_by` is the username of who entered it.
+    """
 
     id: int
+    kind: str
+    refund_of_id: int | None
     donor_id: int
     date_accepted: date
     amount: Decimal
     payment_method: str
     check_number: str
     entered_by: str
+    void_reason: str
 
     @classmethod
     def from_donation(cls, donation: Donation) -> DonationRecord:
         return cls(
             id=donation.id,
+            kind=donation.kind,
+            refund_of_id=donation.refund_of_id,
             donor_id=donation.donor_id,
             date_accepted=donation.date_accepted,
             amount=donation.amount,
             payment_method=donation.payment_method,
             check_number=donation.check_number,
             entered_by=donation.entered_by.username,
+            void_reason=donation.void_reason,
         )
+
+    @property
+    def voided(self) -> bool:
+        return bool(self.void_reason)
 
     @property
     def amount_shown(self) -> str:
         """The amount as people read it, such as "$250.00"."""
         return dollars(self.amount)
+
+    @property
+    def kind_label(self) -> str:
+        """The kind as people read it: "Donation", "Refund", or "Chargeback"."""
+        return Donation.Kind(self.kind).label
+
+    @property
+    def heading(self) -> str:
+        """The entry's name, such as "Refund of $100.00"."""
+        return f"{self.kind_label} of {dollars(abs(self.amount))}"
 
     @property
     def payment_method_label(self) -> str:
@@ -106,3 +152,16 @@ class ContactDonations(Command[list[DonationRecord]]):
             DonationRecord.from_donation(donation)
             for donation in donations.order_by("-date_accepted", "-id")
         ]
+
+
+@dataclass(frozen=True)
+class GetDonation(Command[DonationRecord]):
+    """Return one Donation, refund, or chargeback."""
+
+    permission: ClassVar[str] = DONATION_READ
+    writes: ClassVar[bool] = False
+
+    donation_id: int
+
+    def handle(self, crm: Crm) -> DonationRecord:
+        return DonationRecord.from_donation(find_entry(crm, self.donation_id, lock=False))

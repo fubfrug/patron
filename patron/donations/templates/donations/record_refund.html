@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Record a refund · {{ entry.heading }} · Patron{% endblock %}
+{% block content %}
+  <h1>Record a refund or chargeback</h1>
+  <p>Of the {{ entry.heading }} from {{ donor.heading }} on {{ entry.date_accepted|date:"M j, Y" }}. Patron records the refund or chargeback as a negative entry linked to this Donation, and leaves the Donation as it is.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <p><button type="submit">Record refund</button></p>
+  </form>
+  <p><a href="{% url 'donations:donation' entry.id %}">Back to the Donation</a></p>
+{% endblock %}

@@ -17,13 +17,17 @@ class DonationsConfig(AppConfig):
 
     def ready(self) -> None:
         # Imported here: the plugin's modules use models, which Django loads before `ready()`.
-        from patron.donations.commands import ContactDonations, RecordDonation
+        from patron.donations.commands import ContactDonations, GetDonation, RecordDonation
         from patron.donations.giving_figures import GIVING_FIGURES
         from patron.donations.pages import DONATIONS_PANEL
+        from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
         from patron.plugin_contract import register_command, register_key_figure, register_panel
 
         register_command("donations", RecordDonation)
         register_command("donations", ContactDonations)
+        register_command("donations", GetDonation)
+        register_command("donations", RecordRefund)
+        register_command("donations", VoidDonation)
         register_panel("donations", DONATIONS_PANEL)
         for figure in GIVING_FIGURES:
             register_key_figure("donations", figure)

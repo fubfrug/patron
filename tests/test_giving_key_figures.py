@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from patron.core.crm import Crm
 from patron.donations.commands import RecordDonation
+from patron.donations.refunds_and_voids import RecordRefund, VoidDonation
 
 FIGURES = ("donations:lifetime_giving", "donations:given_this_year", "donations:last_donation")
 ROW = re.compile(r'<section class="key-figures".*?</section>', re.DOTALL)
@@ -84,3 +85,32 @@ def test_a_reader_who_may_not_read_donations_sees_no_giving_figures(
     clerk_crm.perform(RecordDonation(jane, timezone.localdate(), Decimal("40"), "cash"))
 
     assert _row(staff_client, jane) == []
+
+
+def test_the_figures_take_out_refunds_and_skip_voided_entries(
+    client: Client,
+    clerk_user: User,
+    clerk_crm: Crm,
+    comptroller_crm: Crm,
+    jane: int,
+    figures_placed: None,
+) -> None:
+    today = timezone.localdate()
+    last_year = clerk_crm.perform(
+        RecordDonation(jane, date(today.year - 1, 6, 1), Decimal("1000"), "check", "77")
+    )
+    cash = clerk_crm.perform(RecordDonation(jane, date(today.year, 1, 1), Decimal("20"), "cash"))
+    mistake = clerk_crm.perform(RecordDonation(jane, today, Decimal("250"), "check", "1042"))
+    # A refund counts against the year of the Donation it gives money back from.
+    clerk_crm.perform(RecordRefund(last_year.id, today, Decimal("400")))
+    clerk_crm.perform(RecordRefund(cash.id, today, Decimal("5"), kind="chargeback"))
+    wrong_refund = clerk_crm.perform(RecordRefund(cash.id, today, Decimal("15")))
+    comptroller_crm.perform(VoidDonation(wrong_refund.id, "Refunded the wrong Donation."))
+    comptroller_crm.perform(VoidDonation(mistake.id, "Entered twice."))
+    client.force_login(clerk_user)
+
+    assert _row(client, jane) == [
+        ("Lifetime giving", "$615.00", ""),
+        ("Given this year", "$15.00", ""),
+        ("Last Donation", date(today.year, 1, 1).strftime("%b %-d, %Y"), "$20.00 by cash"),
+    ]
