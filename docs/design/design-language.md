@@ -38,6 +38,20 @@ Under 760px the columns stack:
 - The inspector moves above the tabs, so the form of address and contact preferences come
   first. Staff look these up just before they talk to someone.
 
+### Width
+
+Pages use the width of the record column. Only running text keeps a reading width.
+
+| Content | Width |
+|---|---|
+| Paragraphs and help text | At most 42rem, so a line stays near 70 characters |
+| Forms | The record column. Fields sit on a grid of columns at least 15rem wide. |
+| Checkbox lists | The record column, on a grid of columns at least 13rem wide |
+| Tables | The record column. A wide table scrolls inside its own box at phone width. |
+
+Short fields that belong together share a row, such as City, State, and Postal code. A long
+field, such as Street address, spans the row. At phone width every grid falls to one column.
+
 ## The Contact page
 
 The Contact page opens on the **Overview** tab. The Overview gathers the latest of everything,
@@ -57,6 +71,27 @@ so staff rarely need to open another tab.
 
 A Feature plugin adds a tab and an Overview area for its records. It does not add a new kind of
 page.
+
+### New and edit
+
+A new Contact and an edited Contact use the Contact page itself, not a separate form page. Each
+field is an input in the place where its value shows on the saved page, so nothing moves when
+staff save.
+
+- **Header:** a Person or Organization switch, then the Name input set at the page title's size,
+  with Preferred name beside it. Save Contact is the filled button. Cancel sits beside it. The
+  switch shows only on a new Contact.
+- **Inspector:** each section the Admin placed with the Contact page layout, in the Admin's order,
+  with its fields as inputs. In edit mode the inspector is 340px wide, so City, State, and Postal
+  code fit on one row.
+- **Overview:** any field the layout does not place, under the heading "Other fields," on the
+  form grid. A new Contact also offers an optional first note.
+- **Tabs:** a new Contact shows only Overview. The other tabs open after the first save.
+- **Sensitive fields:** a reader without `core:contact.read_sensitive` gets no input for a
+  Sensitive field, and saving leaves its value as it was.
+- **Suggested matches:** if a new Contact resembles one that exists, the page shows a notice
+  that names it before saving: `Check first: Maria Delgado has this email.` Staff open that
+  record or save anyway. The notice gives a reason only from fields the reader may see.
 
 ### Key figures
 
@@ -178,6 +213,10 @@ A notice is a tinted band with its first words in bold: `Up next:` or `Do not co
 Labels sit above fields. Errors appear under the field in `--danger`, and the field gets a 2px
 border, so an error does not rely on color alone.
 
+Fields sit on a grid, as [Width](#width) sets out. Do not stack every field in one narrow
+column. A form that edits a record uses that record's page, as [New and edit](#new-and-edit)
+sets out for the Contact page.
+
 ## What to avoid
 
 These patterns make a page look generated rather than designed. Do not use them.
@@ -190,3 +229,5 @@ These patterns make a page look generated rather than designed. Do not use them.
 | A colored stripe down the left edge of a box | A heading |
 | Gradients, emoji, and decorative illustrations | Nothing |
 | A big empty page with a few facts on it | The Overview, with the latest of every area |
+| A form in one narrow column, with empty space beside it | Fields on a grid that uses the width |
+| A separate form page for creating or editing a record | The record's own page, with inputs in place |
